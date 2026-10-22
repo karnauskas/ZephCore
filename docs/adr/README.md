@@ -22,3 +22,4 @@ restructure; most describe decisions taken earlier. The system view is in [../DE
 | [0016](0016-sx126x-on-shared-lora-radio.md) | The native radios (SX126x, LR11xx, LR20xx) run on upstream's `lora_radio.c`: generic hooks in patch 0021, ZephCore operations in `lora_radio_zc.c` |
 | [0011](0011-lithuania-radio-defaults.md) | Match Atviras Tinklas radio defaults |
 | [0012](0012-clock-fusion-diagnostics.md) | Add drift and confidence to mesh clock fusion |
+| [0013](0013-adaptive-power-budget.md) | Opt-in adaptive power budget |
