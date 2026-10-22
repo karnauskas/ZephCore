@@ -62,6 +62,7 @@ public:
   uint32_t _zc_queued_ms;
   uint32_t _zc_queue_delay_ms;
 #endif
+  uint32_t privacy_generation = 0;  // ZEPHCORE: local-only location policy generation
 
   /**
    * \brief calculate the hash of payload + type
