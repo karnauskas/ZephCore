@@ -542,6 +542,9 @@ static void apply_radio_prefs(mesh::LoRaRadio &radio, NodePrefs *prefs, CommonCL
 /* Server event loop */
 static void server_event_loop(void)
 {
+#ifdef ZEPHCORE_LORA
+	lora_radio.bootComplete();
+#endif
 	LOG_INF("starting event-driven loop");
 
 	/* Print startup banner (no prompt - Arduino style) */
@@ -797,7 +800,9 @@ int server_main(const ServerRole &role)
 	 * Every role binds this way; begin() refuses to start without it. */
 	data_store.loadPrefs(*role.prefs);
 	power_budget_bind(zephyr_board, *role.prefs);
-	lora_radio.setPrefs(role.prefs);
+	lora_radio.setPrefs(role.prefs, [](const NodePrefs &p, void *ctx) {
+		return static_cast<RepeaterDataStore *>(ctx)->savePrefs(p);
+	}, &data_store);
 #if IS_ENABLED(CONFIG_ZEPHCORE_ROLE_FORWARDER)
 	/* Side b: prefs_b.json over a copy of side a, so a missing file (first
 	 * boot, or a repeater reflashed as a forwarder) starts from side a's
@@ -806,7 +811,9 @@ int server_main(const ServerRole &role)
 	*role.prefs_b = *role.prefs;
 	bool prefs_b_loaded = data_store.loadSidePrefs(*role.prefs_b);
 	forwarder::copySharedPrefs(*role.prefs_b, *role.prefs);
-	lora_radio_b.setPrefs(role.prefs_b);
+	lora_radio_b.setPrefs(role.prefs_b, [](const NodePrefs &p, void *ctx) {
+		return static_cast<RepeaterDataStore *>(ctx)->saveSidePrefs(p);
+	}, &data_store);
 #endif
 
 	/* LED gate and GPS duty from prefs.  After loadPrefs() and ui_init(),

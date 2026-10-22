@@ -43,6 +43,7 @@ add_executable(zephcore_unit
   unit/sx126x_heltec_tests.cpp
   unit/sx126x_rx_gate_tests.cpp
   unit/sx126x_zc_tests.cpp
+  unit/recovery_tests.cpp
   unit/lora_timing_tests.cpp
   unit/prefs_codec_tests.cpp
   unit/prefs_json_tests.cpp
