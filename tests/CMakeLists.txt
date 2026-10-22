@@ -18,6 +18,7 @@ execute_process(COMMAND "${Python3_EXECUTABLE}"
   COMMAND_ERROR_IS_FATAL ANY)
 add_executable(zephcore_unit
   unit/main.cpp
+  unit/dedup_tests.cpp
   unit/packet_tests.cpp
   unit/policy_tests.cpp
   unit/filter_tests.cpp
@@ -30,6 +31,7 @@ add_executable(zephcore_unit
   ${PRODUCTION}/helpers/TwinGuard.cpp
   unit/pool_tests.cpp
   unit/contention_tests.cpp
+  unit/adaptive_advert_tests.cpp
   unit/advert_tests.cpp
   unit/dispatcher_tests.cpp
   unit/identity_tests.cpp
