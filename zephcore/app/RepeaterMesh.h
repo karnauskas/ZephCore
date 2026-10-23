@@ -220,6 +220,10 @@ protected:
   }
   uint32_t getLbtCeilingMs() const override { return (uint32_t)_prefs.cad_ceiling * 1000U; }  // ZEPHCORE
 
+  // ZEPHCORE: opt-in public channel responder.
+	int searchChannelsByHash(const uint8_t *hash, mesh::GroupChannel channels[], int max_matches) override;
+	void onGroupDataRecv(mesh::Packet *packet, uint8_t type, const mesh::GroupChannel& channel,
+		uint8_t *data, size_t len) override;
   bool allowPacketForward(const mesh::Packet* packet) override;
   // ZEPHCORE: the role's own refusal, asked by allowPacketForward() after its
   // checks and before it records the packet (request limit, twin guard).
