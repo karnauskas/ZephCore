@@ -393,7 +393,7 @@ mesh::Radio (abstract interface)
         functions (LoRaRadioOps.h), one linked per build:
           radio_ops_sx126x.cpp → Zephyr native SX126x driver on lora_radio.c
                                  + lora_radio_zc.c + sx126x_zc.c + sx126x_ext.h
-          radio_ops_sx127x.cpp → Zephyr loramac-node backend (all entries NULL)
+          radio_ops_sx127x.cpp → Zephyr loramac-node backend + lora_rssi()
           radio_ops_lr1110.cpp → our lr11xx_lora.c driver on lora_radio.c
                                  + lora_radio_zc.c + lr11xx_lora.h
           radio_ops_lr2021.cpp → our lr20xx_lora.c driver on lora_radio.c
@@ -594,7 +594,31 @@ The custom `lr11xx_lora.c` driver handles several LR1110 firmware bugs:
 
 ### 5.5 SX127x and LR2021 Paths
 
-- **SX127x** (`CONFIG_ZEPHCORE_RADIO_SX127X`): uses Zephyr's loramac-node LoRa backend instead of the native driver (`CONFIG_LORA_MODULE_BACKEND_LORAMAC_NODE`). Patch `0004-lora-sx127x-62k5-bandwidth` adds the 62.5 kHz bandwidth MeshCore defaults to. No RX duty cycle and no RX gain boost on this path. Reference board: TTGO LoRa32 (SX1276).
+The missing driver callback was confirmed by the TTGO observer ELF: the PC=0
+exception originated in `sx12xx_lora_rssi()` at `Radio.Rssi()`. The callback-table
+fix adds no flash or static RAM to the matched observer build. Host regression
+fails on the unpatched table; hardware execution has not been verified.
+
+The SX127x RSSI integration fixes a missing adapter hook: Zephyr's
+`sx12xx_lora_rssi()` already calls `Radio.Rssi()`, but the SX127x ops table
+left `rssi_inst` unset and therefore selected the −80 dBm fallback. No
+radio restart is needed. Patch `0021-sx127x-rssi-callback` also wires
+`Radio.Rssi` to `SX1272ReadRssi`/`SX1276ReadRssi`: without that driver callback,
+`lora_rssi()` reaches a null function pointer when maintenance first samples RSSI.
+The shared sampler's existing RX/TX guards,
+median and estimator remain in use; this also supplies the existing
+RSSI-threshold channel check.
+
+Verification (2026-10-26): quick host profile passes 175 cases, including
+production SX127x adapter queries, API-error rejection and both driver RSSI table mappings. T-LoRa V2.1-1.6
+builds pass for companion, repeater, room server, observer and KISS; ProMicro
+SX1262 repeater builds as the unaffected radio-family control. The matched
+T-LoRa observer grows by 32 B flash with no RAM delta against the preceding
+working-tree build. No hardware execution or RF accuracy verification was
+performed.
+
+
+- **SX127x** (`CONFIG_ZEPHCORE_RADIO_SX127X`): uses Zephyr's loramac-node LoRa backend instead of the native driver (`CONFIG_LORA_MODULE_BACKEND_LORAMAC_NODE`). Patch `0004-lora-sx127x-62k5-bandwidth` adds the 62.5 kHz bandwidth MeshCore defaults to. Instantaneous RSSI is exposed through `lora_rssi()` to the common noise-floor sampler; API failures use its -128 refused-read sentinel rather than a fabricated floor. The backend reads the live RSSI register with the library's HF/LF offset during RX, without stopping reception. It supplies no hardware RX-busy gate through this adapter, so rejection of signal-contaminated samples relies on the common RSSI threshold and estimator. No RX duty cycle and no RX gain boost on this path. Reference board: TTGO LoRa32 (SX1276).
 - **LR2021** (`CONFIG_ZEPHCORE_RADIO_LR2021`): custom driver in `patches/zephyr-new/drivers/lora/lr20xx/` (copied into the Zephyr tree at configure time, like LR11xx). **Validated on the SenseCAP MeshTracker X1** — RX, TX, LBT and RX duty cycle all confirmed on hardware after a full driver audit (2026-08-12). `promicro_lr2021` builds but is untested; its module was destroyed by overvoltage during bring-up. Notable properties that differ from the SX126x/LR11xx paths:
   - **Firmware Patch RAM.** DS §22.3 calls the PRAM "highly recommended"; without it the chip runs unpatched. `lr20xx_load_pram()` has the SDK (driver v2.1.0) write the 563-word image (patch version 0x16) from `0x801000` and activate it with opcode `0x012D`, then checks the magic word at `0x800FF8` and that the chip reports the image's version — so the `PRAM loaded:` log line is proof the chip took this patch, not merely that the writes were accepted. Volatile: reloaded from both reset paths, survives every sleep this driver issues (all with retention).
   - **Hardware CAD→TX (`CadExitMode = 0x10`).** The chip runs the LBT CAD and, on a clear channel, transmits itself with no host round-trip. Payload and packet params are staged *before* `SetLoraCAD` and DIO1 stays enabled across it. Bounded by `cad_timeout`, which is 24 bits of 32 MHz periods = **524 ms max Tx timeout** — transmits whose airtime exceeds that take the classic CAD→host→`SetTx` route rather than being truncated (at SF7/BW62.5 the crossover is ~96 bytes).
@@ -868,6 +892,17 @@ default) is migrated to 3200 once (`zc.aoff_set`).
 
 ### 6.2.1 Adaptive power budget
 
+Proposed history-based extension: [Winter Memory](WINTER_MEMORY.md).
+Automatic seasonal control remains proposed; the runtime policy below remains
+reserve-based. `immune`, `winter` and `winter.auto` are JSON-only CLI flags,
+default off. `FeatureObservation.h` holds fixed-size raw voltage summaries and
+counts of existing radio CAD/AGC remedies. `PowerBudget.cpp` samples voltage
+on existing wakes at most every 30 seconds when either budget or Winter Memory
+is enabled; flags off add no sensor acquisition. History is RAM-only. No
+charging inference, seasonal prediction, additional recovery action or advert
+suppression is enabled by these flags. `winter.auto` reports action unsupported.
+See [CLI controls](CLI_commands.md#observation-features-zephcore-only).
+
 `helpers/PowerBudget.{h,cpp}` is a shared, main-thread policy bound to each
 composition root's board and live preferences. `set power.budget on|off|default`
 (default off, JSON-only `zc.power_budget`) enables it on companions and servers;
@@ -951,6 +986,13 @@ Headless store-and-forward shared message room (BBS). Clients log in with the ad
 Listen-only node (ESP32 only): receives LoRa packets and publishes them to an MQTT broker over WiFi STA (`adapters/mqtt/`, `adapters/wifi/`). Never transmits. Configured at runtime via serial CLI (credentials in `observer_creds.cpp`); build with `boards/common/observer.conf`. Its event loop runs the Dispatcher's deadline-driven radio maintenance (noise floor, AGC watchdog, image recalibration; no CAD probing) on a one-shot timer, as the servers do.
 
 The observer and the repeater uplink publish the same status JSON (`helpers/MeshcoreJson.h`): `stats` carries `battery_mv`, `uptime_secs`, `debug_flags`, `queue_len`, `noise_floor`, `tx_air_secs`, `rx_air_secs`, `recv_errors`, `packets_recv` and `packets_sent`; `repeat` is top-level. CoreScope derives airtime percentages and the receive-error rate from the deltas of these counters.
+
+MQTT status uses dispatcher TX/RX packet airtime counters in seconds and driver
+RX errors. The listen-only role has zero TX airtime; RX airtime is an estimated
+packet-duration sum, not receiver-on time or channel occupancy. RSSI and SNR
+are carried by packet messages. Noise-floor sampling depends on the radio
+adapter: native SX126x supplies samples through its extension API, and SX127x
+uses `lora_rssi()` for the same shared sampler.
 
 Observers with `CONFIG_ZEPHCORE_UI_DISPLAY` use `helpers/ui/observer_display.*`
 and `observer_text.cpp` for a status screen: WiFi ready (DHCP/SNTP completed),
@@ -1187,6 +1229,8 @@ starts at `CONFIG_ZEPHCORE_LED_DEFAULT_BRIGHTNESS` (100; `sensecap_solar` 10).
   The existing `mqtt.*` / `uplink.mqtt.*` host, port and TLS commands and frozen `obs_creds`
   layout remain; static username/password fields are unused. There is no secondary broker
   configuration or session. The observer screen shows MQTT up/down.
+  Its first row shows noise floor and last received RSSI in dBm; the error row also shows
+  last received SNR with quarter-dB precision. Unknown startup readings show `--`.
   Full online status (including battery mV, uptime seconds and signed noise floor dBm in `stats`)
   is retained; the worker does not overwrite it with a minimal online payload. Observer voltage
   comes from `MainBoard`, and its main-thread event wait follows radio maintenance deadlines so
@@ -1339,7 +1383,7 @@ prj.conf (base: console; production defaults — LOG=n, ASSERT=n)
 
 ### 9.3 Platform Notes
 
-- **nRF52840**: Zephyr open-source BLE controller, UF2 bootloader, partial flash erase for BLE coexistence
+- **nRF52840**: Zephyr open-source BLE controller, UF2 bootloader, partial flash erase for BLE coexistence. ProMicro SX1262 defaults to the UF2 flash runner; `west flash` requires its bootloader drive to be mounted.
 - **nRF54L15**: Same BLE controller as nRF52, CMSIS-DAP via SAMD11 bridge, no native USB
 - **nRF54LM20A** (the LR2021 EVK with a XIAO nRF54LM20A, its own board directory): built and flashed like the nRF54L15 (`--no-sysbuild`, CMSIS-DAP); source-only, no published firmware
 - **ESP32-C3/C6/S3**: Espressif proprietary BLE blob, 32KB heap, asserts disabled (blob IRQ false positives); simple-boot by default, MCUboot only with `--sysbuild` (releases; WiFi OTA on repeaters, BLE OTA on companions)
