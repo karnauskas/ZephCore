@@ -716,7 +716,7 @@ sleep.
 | Path hash size | 2 bytes | `path_hash_mode = 1` |
 
 `helpers/LoRaConfig.h` seeds new preferences with the EU/UK (Narrow) preset;
-saved settings are retained. See [ADR 0011](adr/0011-lithuania-radio-defaults.md).
+saved settings are retained. See [ADR 0018](adr/0018-lithuania-radio-defaults.md).
 
 ---
 
