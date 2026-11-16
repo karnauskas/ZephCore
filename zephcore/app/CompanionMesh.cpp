@@ -1030,11 +1030,9 @@ void CompanionMesh::onCLICommandRecv(const ContactInfo &contact, mesh::Packet *p
 	}
 }
 
-/* Over the air, a contact with flag 0x10 reaches the commands upstream's
- * companion handles (MyMesh::handleCommand and CommonRadioPrefs) and nothing
- * else: the ZephCore-only commands (start ota/dfu, erase, prv.key, clkreboot,
- * v.contact, autoshutdown, ...) stay local. */
-static bool isUpstreamCompanionCommand(const char *cmd)
+/* Remote CLI requires contact flag 0x10. It exposes upstream companion
+ * commands and antenna diagnostics; other ZephCore-only commands stay local. */
+static bool isRemoteCompanionCommand(const char *cmd)
 {
 	static const char *const exact[] = {
 		"get radio", "get freq", "get af", "get dutycycle", "get int.thresh", "get cad",
@@ -1046,6 +1044,7 @@ static bool isUpstreamCompanionCommand(const char *cmd)
 		"get ble.name", "set ble.name", "get buzzer",
 		"gps", "gps fix", "gps period", "gps fix_stats", "gps diag", "gps firstfix",
 		"gps guard", "gps fence", "gps ref",  /* CONFIG_ZEPHCORE_GPS_GUARD */
+		"antenna",
 	};
 	static const char *const prefix[] = {
 		"set radio ", "set af ", "set dutycycle ", "set int.thresh ", "set cad ",
@@ -1057,6 +1056,7 @@ static bool isUpstreamCompanionCommand(const char *cmd)
 		/* upstream's CommonGpsPrefs, matched by prefix as there */
 		"gps once", "gps on", "gps off", "gps period ", "gps sync", "gps firstfix ",
 		"gps guard ", "gps fence ",
+		"antenna ",
 	};
 	for (const char *e : exact) {
 		if (strcmp(cmd, e) == 0) return true;
@@ -1080,7 +1080,7 @@ bool CompanionMesh::handleCommand(const char *command, uint32_t sender_timestamp
 	}
 	*reply = 0;
 
-	if (!local && !isUpstreamCompanionCommand(command)) {
+	if (!local && !isRemoteCompanionCommand(command)) {
 		return false;
 	}
 	if (!local && prefs.privacy.schedule && !strncmp(command, "set tz.offset ", 14)) {
