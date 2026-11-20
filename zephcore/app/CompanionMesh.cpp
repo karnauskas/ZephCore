@@ -122,8 +122,7 @@ void CompanionMesh::begin()
 
 bool CompanionMesh::allowPacketForward(const mesh::Packet *packet)
 {
-	(void)packet;
-	return mesh::offgridActive(prefs);
+	return mesh::offgridActive(prefs) && allowFilteredForward(packet, prefs.forward_filters);
 }
 
 bool CompanionMesh::isOffgridActive() const
@@ -1031,7 +1030,7 @@ void CompanionMesh::onCLICommandRecv(const ContactInfo &contact, mesh::Packet *p
 }
 
 /* Remote CLI requires contact flag 0x10. It exposes upstream companion
- * commands and antenna diagnostics; other ZephCore-only commands stay local. */
+ * commands, antenna diagnostics and forwarding filters; other commands stay local. */
 static bool isRemoteCompanionCommand(const char *cmd)
 {
 	static const char *const exact[] = {
@@ -1045,6 +1044,7 @@ static bool isRemoteCompanionCommand(const char *cmd)
 		"gps", "gps fix", "gps period", "gps fix_stats", "gps diag", "gps firstfix",
 		"gps guard", "gps fence", "gps ref",  /* CONFIG_ZEPHCORE_GPS_GUARD */
 		"antenna",
+		"filter",
 	};
 	static const char *const prefix[] = {
 		"set radio ", "set af ", "set dutycycle ", "set int.thresh ", "set cad ",
@@ -1057,6 +1057,7 @@ static bool isRemoteCompanionCommand(const char *cmd)
 		"gps once", "gps on", "gps off", "gps period ", "gps sync", "gps firstfix ",
 		"gps guard ", "gps fence ",
 		"antenna ",
+		"filter ",
 	};
 	for (const char *e : exact) {
 		if (strcmp(cmd, e) == 0) return true;
