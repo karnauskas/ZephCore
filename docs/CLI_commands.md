@@ -11,6 +11,7 @@ The text CLI of every ZephCore role. Commands are sent over USB serial (CDC-ACM)
 | **Observer** | Its own small CLI, USB only — see [Observer](#observer-zephcore-only). No other section applies |
 
 **Sources:**
+- `helpers/CliHelp.cpp` — shared role-aware command help
 - `helpers/CommonCLI.cpp` — common commands shared by all roles
 - `app/RepeaterMesh.cpp` — repeater-specific commands (`setperm`, `get acl`, `region`, `discover.neighbors`)
 - `helpers/CommonCLI.cpp` `handleRegionCmd()` — the `region` sub-CLI (as upstream); the `region load` line reader stays in each role
@@ -33,6 +34,22 @@ The text CLI of every ZephCore role. Commands are sent over USB serial (CDC-ACM)
 > whose third character is a literal `|` cannot be sent as-is.
 
 ---
+
+## Help
+
+`help` (or `?`) on the USB text console prints the full command list with brief
+syntax and descriptions for the running role. Optional WiFi, uplink and battery
+shutdown commands appear only when their feature is compiled in. Commands for
+other roles are omitted. Hardware-dependent commands can still report that the
+hardware is unavailable.
+
+App and remote-admin replies are bounded, so `help` returns the first entries
+and a `Next: help <start>` continuation. Send that exact command to continue;
+`help <start>` also works on USB. Private-key export, factory reset, ACL dumps
+and other local-only commands are omitted from remote help. Existing transport
+permissions still apply, including the companion's remote-command allowlist.
+`get|set` in a help line means two commands; the value is needed only for `set`.
+`mqttN` means an active slot from 1 through `get mqtt.capacity`.
 
 ## System
 

@@ -1,3 +1,4 @@
+#include <helpers/CliHelp.h>
 #include <helpers/PowerBudget.h>
 /*
  * SPDX-License-Identifier: MIT
@@ -200,61 +201,9 @@ static void print_banner(void)
 	cli_println(line);
 
 	cli_println("");
-	cli_println("--- Configure: network ---");
-	cli_println("set wifi.ssid <name>       WiFi network name");
-	cli_println("set wifi.psk  <password>   WiFi password (empty = open)");
-	cli_println("get mqtt.presets [start]   List broker presets");
-	cli_println("set mqttN.preset <name>    Select a preset, custom or none");
-	cli_println("set mqttN.server <URL>     Custom broker URL");
-	cli_println("set mqttN.filter <list>    Per-slot packet types (all/none/names/IDs)");
-	cli_println("get mqtt.capacity         Number of supported broker slots");
-	cli_println("get mqttN.diag             Per-slot connection and queue diagnostics");
-	cli_println("set mqtt.host <hostname>   Legacy primary broker hostname");
-	cli_println("set mqtt.port <port>       Legacy broker port (default 443)");
-	cli_println("set mqtt.tls  <0|1>        TLS on/off (default 1)");
-	cli_println("MQTT auth and transport follow the selected preset");
-	cli_println("set mqtt.iata <code>       Location code (e.g. BUD BTS VIE SEA)");
-	cli_println("");
-	cli_println("--- Configure: node ---");
-	cli_println("set name      <name>       Node display name");
-	cli_println("set lat       <-90..90>    Latitude, decimal degrees");
-	cli_println("set lon       <-180..180>  Longitude, decimal degrees");
-	cli_println("                           (lat+lon+non-default name = self-advert)");
-	cli_println("set meshtimesync <on|off>  Mesh clock consensus correction");
-	cli_println("");
-	cli_println("--- Configure: radio ---");
-	cli_println("set freq      <MHz|Hz>     300-1000 (e.g. 869.618 or 869618000)");
-	cli_println("set sf        <7-12>       Spreading factor");
-	cli_println("set bw        <idx|kHz>    0=125 1=250 2=500 3=62.5 4=41.7 5=31.25");
-	cli_println("set cr        <5-8>        Coding rate");
-	cli_println("");
-	cli_println("set immune|winter|winter.auto <on|off|default>  Observation flags");
-	cli_println("get immune.status / winter.status  RAM observations");
-	cli_println("winter reset               Clear RAM voltage history");
-	cli_println("--- Query ---");
-	cli_println("get name                   Node display name");
-	cli_println("get role                   Node role (observer)");
-	cli_println("get board                  Board name");
-	cli_println("get version                Firmware version and build date");
-	cli_println("get public.key             Node public key (hex)");
-	cli_println("get prv.key / get priv.key  Full expanded private key (128 hex)");
-	cli_println("set prv.key <128 hex>      Restore expanded private key; reboot to apply");
-	cli_println("get radio                  LoRa radio parameters");
-	cli_println("get lat / get lon          Configured position");
-	cli_println("get wifi.ssid              Configured WiFi network");
-	cli_println("get wifi.status            WiFi connection state");
-	cli_println("get mqtt.status            MQTT connection state");
-	cli_println("get mqtt.host              MQTT broker hostname");
-	cli_println("get mqtt.port              MQTT broker port");
-	cli_println("get mqtt.tls               MQTT TLS on/off");
-	cli_println("get mqtt.user              Derived public-key username");
-	cli_println("get mqtt.iata              Location code");
-	cli_println("get meshtimesync           Time-sync consensus state (dry-run)");
-	cli_println("");
-	cli_println("--- System ---");
-	cli_println("reboot                     Restart the node");
-	cli_println("erase                      Factory reset: erase all settings, then restart");
-	cli_println("help                       Show this screen");
+	for (size_t i = 0; const char *text = CliHelp::line(CliHelp::context(), i); ++i) {
+		cli_println(text);
+	}
 	cli_println("=========================");
 }
 

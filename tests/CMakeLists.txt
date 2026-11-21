@@ -51,6 +51,8 @@ execute_process(COMMAND "${Python3_EXECUTABLE}"
   "${SX126X_ZC}" "${CMAKE_CURRENT_BINARY_DIR}/sx126x_zc.inc"
   COMMAND_ERROR_IS_FATAL ANY)
 add_executable(zephcore_unit
+  unit/cli_help_tests.cpp
+  ${PRODUCTION}/helpers/CliHelp.cpp
   unit/rxps_tests.cpp
   ${PRODUCTION}/helpers/RxPowerSaving.cpp
   unit/forward_filter_tests.cpp

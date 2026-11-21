@@ -513,15 +513,16 @@ void zephcore_usb_companion_set_cli_line_cb(void (*cb)(const char *line))
 	s_cli_line_cb = cb;
 }
 
-void zephcore_usb_companion_write_text(const char *text, size_t len)
+size_t zephcore_usb_companion_write_text(const char *text, size_t len)
 {
 	if (!usb_dev || !text || len == 0) {
-		return;
+		return 0;
 	}
 	k_spinlock_key_t key = k_spin_lock(&usb_tx_lock);
-	ring_buf_put(&usb_tx_ring_buf, (const uint8_t *)text, len);
+	size_t queued = ring_buf_put(&usb_tx_ring_buf, (const uint8_t *)text, len);
 	k_spin_unlock(&usb_tx_lock, key);
 	uart_irq_tx_enable(usb_dev);
+	return queued;
 }
 
 void zephcore_usb_companion_init(const struct companion_link_cbs *link)

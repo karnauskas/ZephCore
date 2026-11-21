@@ -14,6 +14,9 @@ for observers and repeater uplinks, matching text version responses.
 Observer and repeater uplink time sync now defaults to `eu.pool.ntp.org`.
 The server can be overridden with the `CONFIG_ZEPHCORE_NTP_SERVER` build setting.
 
+`help` and `?` now describe the commands available for the running role. USB
+prints the full list; app and mesh replies include `help <start>` continuations.
+
 ## Bluetooth updates for ESP32 companions
 
 ESP32 companions can now be updated from a phone over Bluetooth, the way nRF companions already

@@ -375,6 +375,7 @@ target_include_directories(app PRIVATE
 )
 
 # ========== Core Sources (both roles) ==========
+target_sources(app PRIVATE helpers/CliHelp.cpp)
 target_sources(app PRIVATE
   src/ContentionTracker.cpp
   src/Dispatcher.cpp

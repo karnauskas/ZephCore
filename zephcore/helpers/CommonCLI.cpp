@@ -1,3 +1,4 @@
+#include <helpers/CliHelp.h>
 #include <helpers/PowerBudget.h>
 #include <helpers/BuildRevision.h>
 /*
@@ -352,6 +353,7 @@ void CommonCLI::scheduleReboot(uint8_t type)
  * not fold the input buffer: a value can be the second token (`password
  * <value>`). */
 void CommonCLI::handleCommand(uint32_t sender_timestamp, const char* command, char* reply) {
+	if (CliHelp::command(command, CliHelp::context(sender_timestamp == 0), reply, replyCap(sender_timestamp))) return;
 	if (!strcmp(command, "get radio.rxps")) {
 		_callbacks->formatRxPowerSaving(reply, replyCap(sender_timestamp));
 		return;

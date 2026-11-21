@@ -1,3 +1,4 @@
+#include <helpers/CliHelp.h>
 #include <helpers/PowerBudget.h>
 /*
  * SPDX-License-Identifier: MIT
@@ -131,6 +132,8 @@ static void radio_boot_complete(void);
 #endif
 #if ZEPHCORE_USB_STACK
 static void companion_cli_run(const char *line);  /* main-thread text-CLI exec */
+static void companion_cli_help_pump();
+static CliHelp::Stream companion_help;
 #endif
 
 #if IS_ENABLED(CONFIG_ZEPHCORE_UI_DESIGN_JOYSTICK)
@@ -434,11 +437,12 @@ static void mesh_event_loop(void)
 		/* Inbound frames and CLI lines, before loop() drains what they
 		 * queued. */
 		if (events & (MESH_EVENT_BLE_RX | MESH_EVENT_CONTACT_ITER |
-			      MESH_EVENT_HOUSEKEEPING)) {
+			      MESH_EVENT_HOUSEKEEPING | MESH_EVENT_TX_DRAIN | MESH_EVENT_LINK)) {
 			process_companion_rx();
 #if ZEPHCORE_USB_STACK
+			companion_cli_help_pump();
 			struct companion_cli_line c;
-			while (k_msgq_get(&companion_cli_queue, &c, K_NO_WAIT) == 0) {
+			while (!companion_help.active() && k_msgq_get(&companion_cli_queue, &c, K_NO_WAIT) == 0) {
 				companion_cli_run(c.buf);
 			}
 #endif
@@ -648,13 +652,6 @@ static void radio_reconfigure(bool preset_changed)
 	}
 }
 
-#if defined(CONFIG_ZEPHCORE_AUTO_SHUTDOWN_MILLIVOLTS) && \
-	CONFIG_ZEPHCORE_AUTO_SHUTDOWN_MILLIVOLTS > 0
-#define ZEPHCORE_HAS_AUTO_SHUTDOWN 1
-#else
-#define ZEPHCORE_HAS_AUTO_SHUTDOWN 0
-#endif
-
 /* ========== Low-battery policy (app/PowerPolicy.cpp) ==========
  * Auto-shutdown and the v-contact alert, on every companion that reads a
  * battery. These hooks are its only v-contact side. */
@@ -699,22 +696,9 @@ static void power_policy_tick(void)
 	power_policy.tick();
 }
 
-/* The `v.*` commands (v-contact settings) and `help`. True if the line was one. */
+/* The `v.*` commands (v-contact settings). True if the line was one. */
 static bool handle_vcontact_cli(const char *line, char *reply)
 {
-	if (strcmp(line, "help") == 0 || strcmp(line, "?") == 0) {
-		/* There is no global help: list the companion extras only. */
-		strcpy(reply,
-		/* Short: the whole reply must fit one companion frame (the
-		 * padded table this replaced lost its last line). */
-		       "Companion extras (get|set):\r\n"
-#if ZEPHCORE_HAS_AUTO_SHUTDOWN
-		       " autoshutdown <mV>, 0 = off\r\n"
-#endif
-		       " v.contact on|off\r\n"
-		       " v.batteryalert <mV>|0|default");
-		return true;
-	}
 	if (strcmp(line, "get v.contact") == 0) {
 		snprintf(reply, CLI_REPLY_SIZE, "v.contact: %s",
 			 companion_mesh.prefs.v_contact_enabled ? "on" : "off");
@@ -804,6 +788,8 @@ static void companion_cli_exec(const char *line, uint32_t sender_timestamp,
 			       uint8_t reply_hdr_used, char *reply, bool local)
 {
 	reply[0] = '\0';
+	if (CliHelp::command(line, CliHelp::context(local), reply,
+		(local ? CLI_REPLY_SIZE : CLI_REMOTE_REPLY_SIZE) - reply_hdr_used)) return;
 	if (!strncmp(line, "privacy", 7) && (!line[7] || line[7] == ' ')) {
 		bool usb = usb_privacy_cli || interface_manager.lastReceiveType() == InterfaceType::USB;
 		bool secured_ble = false;
@@ -849,10 +835,23 @@ static void companion_cli_exec(const char *line, uint32_t sender_timestamp,
 }
 
 #if ZEPHCORE_USB_STACK
+static void companion_cli_help_pump()
+{
+	if (!zephcore_usb_companion_link_up() || !zephcore_usb_companion_is_text_session())
+		companion_help.stop();
+	companion_help.pump(CliHelp::context(), zephcore_usb_companion_write_text);
+}
+
 /* A USB text-CLI line. The reply is framed like the repeater's serial CLI
  * ("\r\n  -> <reply>\r\n") so web serial consoles render it the same. */
 static void companion_cli_run(const char *line)
 {
+	if (!strcmp(line, "help") || !strcmp(line, "?")) {
+		zephcore_usb_companion_write_text("\r\n", 2);
+		companion_help.start();
+		companion_cli_help_pump();
+		return;
+	}
 	char reply[COMPANION_CLI_PREFIX_ROOM + CLI_REPLY_SIZE];
 	usb_privacy_cli = true;
 	companion_mesh.handleCommand(line, 0, reply, true);
