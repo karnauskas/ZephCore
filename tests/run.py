@@ -52,6 +52,8 @@ def load_catalog(path=TESTS / "catalog.json"):
             raise ValueError("Invalid case fields")
         if case["id"] in ids:
             raise ValueError(f"Duplicate case ID: {case['id']}")
+        if case.get("runner", "native") not in ("native", "python"):
+            raise ValueError(f"Unknown runner: {case['id']}")
         ids.add(case["id"])
     return cases
 
@@ -77,6 +79,9 @@ def validate_listing(output, cases):
 
 
 def execute_case(binary, case, env=None, timeout=10):
+    if case.get("runner") == "python":
+        result = command([sys.executable, ROOT / case["source"]], timeout=90, env=env)
+        return {"id": case["id"], "name": case["name"], **result}
     result = command([binary, "--case", case["id"]], timeout=timeout, env=env)
     # Exit 0 alone is insufficient: reject stale/malformed/incomplete output.
     if result["status"] == "PASS" and result["stdout"].strip() != f"PASS {case['id']}":
@@ -202,14 +207,14 @@ def main(argv=None):
     if args.action == "list":
         for case in selected:
             print(f"{case['id']}  {case['name']}")
-        print(f"{len(selected)} native cases; run also executes harness self-tests.")
+        print(f"{len(selected)} cases; run also executes harness self-tests.")
         return 0
 
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
     directory = ROOT / "test-results" / run_id
     directory.mkdir(parents=True)
     report = {"schema_version": 1, "run_id": run_id, "profile": args.profile,
-              "selected_native_ids": [c["id"] for c in selected], "results": [],
+              "selected_native_ids": [c["id"] for c in selected if c.get("runner") != "python"], "results": [],
               "sanitizers_requested": args.sanitize, "commands": []}
     binary = None
     try:
@@ -241,7 +246,7 @@ def main(argv=None):
         listing = command([binary, "--list"], env=env)
         if listing["status"] != "PASS":
             raise ValueError("Executable discovery failed: " + listing["stderr"])
-        validate_listing(listing["stdout"], cases)
+        validate_listing(listing["stdout"], [c for c in cases if c.get("runner") != "python"])
         for case in selected:
             result = execute_case(binary, case, env)
             report["results"].append(result)

@@ -1006,6 +1006,12 @@
       "id": "UNIT-PINGBOT-008",
       "name": "Same-path ping defaults off persists independently and leaves legacy codec bytes unchanged",
       "source": "tests/unit/prefs_json_tests.cpp"
+    },
+    {
+      "id": "BUILD-REV-001",
+      "name": "Build revision refreshes clean dirty and commit changes without reconfiguration",
+      "source": "tests/test_build_revision.py",
+      "runner": "python"
     }
   ]
 }

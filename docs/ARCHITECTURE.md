@@ -1375,6 +1375,28 @@ prj.conf (base: console; production defaults — LOG=n, ASSERT=n)
         → [optional] repeater.conf, debug.conf (user extras, LAST = highest priority)
 ```
 
+### 9.1.1 Build revision
+
+Text version responses (`ver` on companion/repeater/room and `get version` on
+observer) append the ZephCore repository's short commit, with `-dirty` when
+tracked/staged changes or non-ignored untracked files exist. The build runs
+`cmake/generate_build_revision.cmake` every time, including incremental builds;
+the generated C source lives in the build directory and is rewritten only when
+the revision changes. A missing/unusable repository reports `unknown`; an archive
+nested in another repository does not inherit its parent's revision.
+`FIRMWARE_VERSION`, the companion protocol's 20-byte version field, BLE DIS and
+release/catalog version remain unchanged. The revision has a single C accessor
+(`helpers/BuildRevision.h`) shared by CLI implementations. Git metadata queries
+read the application repository only; no Zephyr source is modified by this step.
+
+Validation uses a real temporary Git/CMake project to check clean, tracked,
+staged, untracked and ignored states, incremental commit changes, archive
+fallback, and unchanged source/binary timestamps for identical metadata.
+The quick profile passes 212 cases. Companion (RAK4631), repeater (XIAO nRF52840)
+and observer (Heltec V3) firmware compile in an isolated workspace. A controlled
+RAK4631 comparison adds 36 flash-region bytes (32 ELF text bytes), with no RAM
+region or data/BSS increase. These are compile checks; no hardware was flashed.
+
 ### 9.2 Key Kconfig Choices
 
 - **Role**: `ZEPHCORE_ROLE_COMPANION` (default) vs `ZEPHCORE_ROLE_REPEATER` vs `ZEPHCORE_ROLE_ROOM_SERVER` vs `ZEPHCORE_ROLE_OBSERVER` vs `ZEPHCORE_ROLE_KISS_MODEM` (selected via `repeater.conf` / `room_server.conf` / `observer.conf` / `kiss_modem.conf`)

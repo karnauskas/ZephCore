@@ -7,7 +7,7 @@ python tests/run.py run --profile quick
 ```
 
 This first implementation builds **actual production C++ sources** and executes
-the named native cases listed in `catalog.json` (113 on 2026-10-15) plus the Python
+the native and build-system cases listed in `catalog.json` plus the Python
 harness self-tests. No boards, Zephyr workspace,
 west, network access or third-party Python packages are required. This is the first
 subset of the [regression plan](../docs/REGRESSION_TEST_PLAN.md), not completion of
@@ -17,6 +17,7 @@ that plan or a release qualification suite.
 
 - Python 3.10 or newer.
 - CMake 3.20 or newer and Ninja on PATH.
+- Git on PATH for the incremental build-revision integration case.
 - Host GCC or Clang C and C++ compilers, with C++17 support. C is used for the
   bundled production Monocypher library.
 
@@ -147,6 +148,9 @@ is active; they are disposable. No personal lab configuration is needed for `qui
 1. Add a `TEST(function_name, "UNIT-AREA-NNN", "description")` to a relevant
    `unit/*_tests.cpp` file; add a new source to CMake if needed.
 2. Add its exact ID, description and source path to `catalog.json`.
+   Build-system integration tests can use `"runner": "python"` and a standalone
+   Python unittest script. They run with a 90-second deadline; native cases keep
+   their existing deadline and executable-list validation.
 3. Test a behavioral contract with independent expected values. Use `CHECK`, which
    remains active in release builds; do not use C `assert` for test assertions.
 4. Keep hardware calls behind explicit boundaries. Never copy a production algorithm

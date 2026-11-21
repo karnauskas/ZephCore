@@ -345,6 +345,9 @@ add_definitions(-DFIRMWARE_BUILD_EPOCH=${ZEPHCORE_BUILD_EPOCH}u)
 # builds that bypass this injection.
 add_definitions(-DFIRMWARE_VERSION="${ZEPHCORE_FIRMWARE_VERSION}")
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_revision.cmake)
+zephcore_add_build_revision(app "${CMAKE_CURRENT_SOURCE_DIR}/.." "${CMAKE_CURRENT_BINARY_DIR}")
+
 add_subdirectory(lib/monocypher)
 target_link_libraries(app PRIVATE monocypher)
 
