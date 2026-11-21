@@ -1012,6 +1012,36 @@
       "name": "Build revision refreshes clean dirty and commit changes without reconfiguration",
       "source": "tests/test_build_revision.py",
       "runner": "python"
+    },
+    {
+      "id": "UNIT-IDENTITY-010",
+      "name": "Observer key restore validates expanded hex and reports persistence failures",
+      "source": "tests/unit/identity_tests.cpp"
+    },
+    {
+      "id": "UNIT-IDENTITY-011",
+      "name": "Observer exports full active expanded key with exact aliases and bounded buffers",
+      "source": "tests/unit/identity_tests.cpp"
+    },
+    {
+      "id": "UNIT-MQTT-015",
+      "name": "MQTT server and port getters report preset endpoints and effective custom URL ports",
+      "source": "tests/unit/mqtt_config_tests.cpp"
+    },
+    {
+      "id": "UNIT-MQTT-016",
+      "name": "Six-slot parser configures the sixth collector and enforces the hardware slot boundary",
+      "source": "tests/unit/mqtt_config_tests.cpp"
+    },
+    {
+      "id": "UNIT-PJSON-023",
+      "name": "Sixth MQTT slot persists across smaller active budgets and old five-slot preferences",
+      "source": "tests/unit/prefs_json_tests.cpp"
+    },
+    {
+      "id": "UNIT-MQTT-017",
+      "name": "Six broker queues receive fanout independently with sixth-slot filters and reconnect",
+      "source": "tests/unit/mqtt_tests.cpp"
     }
   ]
 }

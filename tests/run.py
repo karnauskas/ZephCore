@@ -187,7 +187,7 @@ def metadata():
             "python": sys.version, "host": platform.platform(), "input_sha256": hashes,
             "fixed_generator_seeds": ["0x5EED1234", "0x0BADCAFE", "0x12345678", "0xD15CA7C4"],
             "limitations": ["No hardware or Zephyr kernel execution", "SHA-256 replaced by input capture",
-                            "Identity hex/RNG/validation/recovery Utils boundaries are fail-fast stubs",
+                            "Identity RNG/recovery Utils boundaries are fail-fast stubs",
                             "Only implemented catalog cases; full plan remains incomplete"]}
 
 

@@ -516,3 +516,25 @@ TEST(spingbot_prefs, "UNIT-PINGBOT-008", "Same-path ping defaults off persists i
 		CHECK(!loaded.spingbot);
 	}
 }
+
+TEST(pjson_six_slots, "UNIT-PJSON-023", "Sixth MQTT slot persists across smaller active budgets and old five-slot preferences") {
+	ObserverCreds creds{}; observer_creds_init(&creds); creds.mqtt_configured = 1;
+	NodePrefs p = defaults(); p.uplink_creds = &creds;
+	CHECK(OBSERVER_LEGACY_CREDS_SIZE == 404);
+	mqtt_slot_init(&creds.slots[5],"custom");
+	strcpy(creds.slots[5].server,"wss://six.example.org:443/mqtt");
+	strcpy(creds.slots[5].password,"six-secret"); creds.slots[5].filter = 0x25;
+	MemStream out; CHECK(serverPrefsToJson(p,out));
+	CHECK(out.data.find("mqtt6") != std::string::npos);
+	ObserverCreds loaded{}; observer_creds_init(&loaded);
+	NodePrefs q = defaults(); q.uplink_creds = &loaded;
+	CHECK(serverPrefsFromJson(q,out));
+	CHECK(!strcmp(loaded.slots[5].server,creds.slots[5].server));
+	CHECK(!strcmp(loaded.slots[5].password,"six-secret") && loaded.slots[5].filter == 0x25);
+	loaded = {}; observer_creds_init(&loaded);
+	MemStream old("{zc:{uplink:{configured:1,mqtt1:{preset:\"analyzer-eu\"},mqtt5:{preset:\"atvirastinklas\"}}}}");
+	CHECK(serverPrefsFromJson(q,old));
+	CHECK(!strcmp(loaded.slots[0].preset,"analyzer-eu"));
+	CHECK(!strcmp(loaded.slots[4].preset,"atvirastinklas"));
+	CHECK(!strcmp(loaded.slots[5].preset,"none") && loaded.slots[5].filter == UINT16_MAX);
+}

@@ -22,9 +22,13 @@ config MBEDTLS_HEAP_CUSTOM_SECTION
 	depends on MBEDTLS && MBEDTLS_ENABLE_HEAP
 	default y if MQTT_LIB && ESP_SPIRAM
 
+config MBEDTLS_PEM_PARSE_C
+	depends on MBEDTLS
+	default y if MQTT_LIB
+
 config MBEDTLS_HEAP_SIZE
 	depends on MBEDTLS && MBEDTLS_ENABLE_HEAP
-	default 150000 if ZEPHCORE_MQTT_CONNECTIONS > 2
+	default 300000 if ZEPHCORE_MQTT_CONNECTIONS > 2
 	default 75000 if ZEPHCORE_MQTT_CONNECTIONS = 2
 	default 50000 if ZEPHCORE_MQTT_CONNECTIONS = 1
 
@@ -272,17 +276,24 @@ config ZEPHCORE_COMPANION_SERIAL
 config ZEPHCORE_MQTT_CONNECTIONS
 	int "Concurrent MQTT upstreams"
 	depends on ZEPHCORE_ROLE_OBSERVER || ZEPHCORE_REPEATER_UPLINK
-	range 1 5 if ESP_SPIRAM && $(dt_chosen_reg_size_int,zephyr,sram) >= 262144
-	range 1 2 if ESP_SPIRAM || $(dt_chosen_reg_size_int,zephyr,sram) >= 262144
+	range 1 6 if ESP_SPIRAM && $(dt_chosen_reg_size_int,$(DT_CHOSEN_Z_SRAM)) >= 262144
+	range 1 2 if ESP_SPIRAM || $(dt_chosen_reg_size_int,$(DT_CHOSEN_Z_SRAM)) >= 262144
 	range 1 1
-	default 5 if ZEPHCORE_ROLE_OBSERVER && ESP_SPIRAM && $(dt_chosen_reg_size_int,zephyr,sram) >= 262144
-	default 2 if ZEPHCORE_ROLE_OBSERVER && (ESP_SPIRAM || $(dt_chosen_reg_size_int,zephyr,sram) >= 262144)
+	default 6 if ZEPHCORE_ROLE_OBSERVER && ESP_SPIRAM && $(dt_chosen_reg_size_int,$(DT_CHOSEN_Z_SRAM)) >= 262144
+	default 2 if ZEPHCORE_ROLE_OBSERVER && (ESP_SPIRAM || $(dt_chosen_reg_size_int,$(DT_CHOSEN_Z_SRAM)) >= 262144)
 	default 1
 	help
 	  Independent bounded publisher queues and worker stacks per broker.
-	  Five slots require PSRAM for TLS/queues and at least 256 KB of
+	  Six slots require PSRAM for TLS/queues and at least 256 KB of
 	  chosen SRAM for worker stacks. Smaller SRAM without PSRAM supports
 	  one slot; the remaining builds support two.
+
+config ZEPHCORE_NTP_SERVER
+	string "NTP server"
+	depends on SNTP
+	default "eu.pool.ntp.org"
+	help
+	  Server queried after WiFi obtains an IPv4 address, before MQTT starts.
 
 if ZEPHCORE_ROLE_REPEATER || ZEPHCORE_ROLE_ROOM_SERVER
 

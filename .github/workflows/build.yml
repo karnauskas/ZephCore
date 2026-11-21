@@ -385,8 +385,13 @@ jobs:
         west build -b ttgo_lora32/esp32/procpu zephcore --pristine
         west build -b ttgo_lora32/esp32/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/repeater.conf"
         west build -b ttgo_lora32/esp32/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/observer.conf"
+        python3 -c "from pathlib import Path; assert 'CONFIG_ZEPHCORE_MQTT_CONNECTIONS=1' in Path('build/zephyr/.config').read_text().splitlines()"
         west build -b heltec_wifi_lora32_v3/esp32s3/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/observer.conf"
+        python3 -c "from pathlib import Path; assert 'CONFIG_ZEPHCORE_MQTT_CONNECTIONS=2' in Path('build/zephyr/.config').read_text().splitlines()"
         west build -b heltec_wifi_lora32_v4/esp32s3/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/observer.conf"
+        python3 -c "from pathlib import Path; assert 'CONFIG_ZEPHCORE_MQTT_CONNECTIONS=6' in Path('build/zephyr/.config').read_text().splitlines()"
+        west build -b xiao_esp32s3/esp32s3/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/observer.conf"
+        python3 -c "from pathlib import Path; assert 'CONFIG_ZEPHCORE_MQTT_CONNECTIONS=6' in Path('build/zephyr/.config').read_text().splitlines()"
         west build -b esp32_devkitc/esp32/procpu zephcore --pristine
         west build -b esp32_devkitc/esp32/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/repeater.conf"
         west build -b heltec_wifi_lora32_v3/esp32s3/procpu zephcore --pristine --sysbuild -- -DEXTRA_CONF_FILE="boards/common/repeater.conf;boards/common/repeater_uplink.conf" -Dzephcore_CONFIG_ZEPHCORE_ROLE_REPEATER=y

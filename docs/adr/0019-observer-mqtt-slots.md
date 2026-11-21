@@ -2,6 +2,8 @@
 
 Status: accepted (2026-11-20). Supersedes ADR 0016's single-broker, root-WebSocket-only
 and identity-auth-only restrictions; its signed-token encoding remains unchanged.
+Capacity detection, the slot count and TLS budget are amended by
+[ADR 0022](0022-six-mqtt-slots.md).
 
 ## Context
 
@@ -63,12 +65,16 @@ PSRAM and the existing repeater uplink composition.
 
 Observer builds against HEAD `e29a71d`, using the same toolchain and board configuration.
 Values are bytes from the linker region report; DRAM0 is one region, not total RAM.
+The slot labels below were corrected after finding the malformed SRAM query in
+ADR 0022: the original V3 and V4 builds actually selected one and two slots,
+respectively. The earlier two/five labels were incorrect; the measured byte
+deltas are retained as historical observations.
 
 | Board | Slots | Flash delta | DRAM0 delta | External DRAM delta |
 | --- | ---: | ---: | ---: | ---: |
 | TTGO LoRa32 | 1 | +7,920 | +3,992 | — |
-| Heltec V3 | 2 | +8,624 | +6,552 | — |
-| Heltec V4 | 5 | +8,624 | -26,680 | +91,456 |
+| Heltec V3 | 1 | +8,624 | +6,552 | — |
+| Heltec V4 | 2 | +8,624 | -26,680 | +91,456 |
 
 The V4 moves the TLS heap and queue payloads to PSRAM. TTGO uses 193,496 of
 196,608 bytes in DRAM0; its default stays at one connection. These are compile

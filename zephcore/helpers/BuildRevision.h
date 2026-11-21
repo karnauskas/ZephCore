@@ -5,6 +5,7 @@
 extern "C" {
 #endif
 const char *zephcore_build_revision(void);
+const char *zephcore_firmware_version(void);
 #ifdef __cplusplus
 }
 #endif

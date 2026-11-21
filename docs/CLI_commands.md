@@ -339,6 +339,8 @@ The observer role (ESP32, `boards/common/observer.conf`) has its own CLI and, ap
 | `get board` | Board name |
 | `get version` | Firmware version and build date |
 | `get public.key` | Node's public key as hex |
+| `get prv.key` / `get priv.key` | Full active expanded private key: 128 hex characters, local USB only |
+| `set prv.key <hex>` | Restore a **128-character hex** expanded Ed25519 private key (64 bytes). Validates and saves the identity; run `reboot` to apply. Does not accept a 32-byte seed. |
 | `get radio` | `freq=<MHz> bw=<kHz> sf=<n> cr=<n> tx=<n>dBm` — not the comma form the other roles use |
 | `get lat` / `get lon` | Configured position, six decimals, or `(not set)` |
 | `get wifi.ssid` | Configured WiFi network, or `(not set)` |
@@ -363,14 +365,37 @@ The observer role (ESP32, `boards/common/observer.conf`) has its own CLI and, ap
 | `set mqtt.tls <0\|1>` | TLS off or on |
 | `set mqtt.iata <code>` | Location code used in the MQTT topics (e.g. `BUD`); rebuilds the topics and reconnects MQTT |
 
+### Observer identity restore
+
+Observer identity restore is local USB CLI only:
+
+```text
+set prv.key <128-character-expanded-private-key-hex>
+reboot
+get public.key
+```
+
+On successful persistence the reply includes `OK, reboot to apply! New pubkey:`
+and the derived public key. Until reboot, `get public.key`, MQTT credentials,
+client IDs and topics continue using the running identity. An invalid length,
+non-hex input or an unusable expanded key replies `Error, bad key`; a storage
+failure replies `Error, could not save key`. WiFi, broker and other settings are
+preserved. `get prv.key` (alias `get priv.key`) exports the full active 64-byte
+expanded private key as exactly 128 hexadecimal characters, without truncation.
+It can be passed directly to `set prv.key`. After restoring, export continues to
+show the active old key until reboot applies the saved replacement.
+
 ### Observer MQTT slots and presets
 
 The observer supports the MQTT slot commands from the
 [Gessaman observer guide](https://observer.gessaman.com/docs). `N` is `1` through
-the number reported by `get mqtt.capacity`: five on PSRAM targets with sufficient
+the number reported by `get mqtt.capacity`: six on PSRAM targets with sufficient
 internal SRAM, two on larger non-PSRAM targets, and one on smaller targets.
 Unused slots are disabled with preset `none`. Fresh observers select `analyzer-us`
 and `analyzer-eu`; existing broker choices are migrated to the first slot.
+XIAO ESP32-S3 and Heltec V4 observer builds expose `mqtt1` through `mqtt6`.
+All six settings are saved even on builds with a smaller active-slot budget;
+upgrading a five-slot preferences file leaves the new sixth slot disabled.
 
 ```text
 get mqtt.capacity
@@ -389,8 +414,8 @@ Presets preserve URLs, paths, CA roots, authentication, keepalive and retain pol
 | Command | Behavior |
 |---|---|
 | `get/set mqttN.preset <name>` | Select a built-in preset, `custom`, or `none` |
-| `get/set mqttN.server <host or URL>` | Custom URL: `mqtt://`, `mqtts://`, `ws://`, or `wss://`; bare hosts default to TCP/1883 |
-| `get/set mqttN.port <1-65535>` | Custom port; an explicit URL port wins |
+| `get/set mqttN.server <host or URL>` | Getter reports the preset URL or stored custom server. Setter configures a custom URL: `mqtt://`, `mqtts://`, `ws://`, or `wss://`; bare hosts default to TCP/1883 |
+| `get/set mqttN.port <1-65535>` | Getter reports the resolved transport port (0 for disabled slots). Setter stores a custom port; an explicit URL port wins |
 | `get/set mqttN.username <value>` | Custom or preset-specific username |
 | `get/set mqttN.password <value>` | Custom or preset-specific password; local console getter returns the value |
 | `get/set mqttN.token <value>` | Topic token, required for `meshrank` |
@@ -401,6 +426,11 @@ Presets preserve URLs, paths, CA roots, authentication, keepalive and retain pol
 | `get mqtt.status` | Connection states for all active slots, plus observer RX counters |
 | `get mqtt.stats` | Aggregate packet-delivery counts; fan-out counts once per destination |
 | `get link.status` | WiFi and aggregate MQTT connection state |
+
+Connection errors are reported by `get mqttN.diag`. The aggregate `mqtt.stats`
+`last_error` tracks packet publishing, so it can remain 0 when connection setup
+has failed. MQTT builds include PEM parsing for the trusted preset CA roots;
+older builds without it can report connection error `-22` (`EINVAL`).
 
 Topic placeholders are `{iata}`, `{device}`, `{token}` and `{type}`; types are
 `status` and `packets`. Packet filter names are `req`, `response`, `txt_msg`, `ack`,

@@ -987,6 +987,25 @@ Listen-only node (ESP32 only): receives LoRa packets and publishes them to MQTT
 upstreams over WiFi STA (`adapters/mqtt/`, `adapters/wifi/`). Never transmits.
 Configured via serial CLI; build with `boards/common/observer.conf`.
 
+Local `set prv.key` restores a validated 64-byte expanded private key from
+exactly 128 hexadecimal characters. `helpers/IdentityRestore.h` uses the core
+identity validation/derivation and `RepeaterDataStore::saveIdentity` power-safe
+replacement of `_main.id`; it does not write the key into preferences. Invalid
+input never reaches storage, and failed persistence is reported as an error.
+The active identity, cached public key, MQTT authentication and topics remain
+unchanged until reboot. Temporary decoded key material is wiped. Existing
+settings are retained. Local `get prv.key` (alias `get priv.key`) exports the
+active expanded private key as exactly 128 hex characters for restoration with
+`set prv.key`; it never exports the public-plus-private storage record. Export
+does not apply a pending restored key before reboot. No remote observer CLI is
+added. Temporary decoded export key material is wiped after formatting.
+Validation: 214 host cases pass, including full-length export/restore round trips,
+real expanded-key validation, sign/verify, malformed-input rejection, bounded
+export buffers and save-failure reporting.
+Heltec V3 and TTGO LoRa32 observer firmware builds pass in an isolated workspace.
+The Heltec V3 ELF adds 840 text bytes with unchanged data/BSS against the
+pre-change build. Hardware persistence/reboot and stack peaks remain unverified.
+
 Each broker has an eight-message, 1024-byte-payload queue, a 12 KiB worker stack,
 its own client/buffers, packet filter and diagnostics. Failure or a full queue
 in one slot does not block another slot. The preset table matches the 42 presets
@@ -994,14 +1013,31 @@ in agessaman/MeshCore `860011d2`; host tests compare all metadata and CA roots.
 TCP, TLS, WS and WSS, preset authentication/retention and custom topic templates
 are supported. Existing packet JSON is unchanged. The display reports MQTT up
 when any slot is connected; CLI diagnostics expose each slot separately.
+Server/port getters report the selected preset endpoint or resolved custom URL
+port, rather than empty custom overrides. Endpoint transport fields are resolved
+even when authentication is incomplete, so diagnostics can identify the broker
+before credentials are configured. Reading these fields does not change settings.
+MQTT builds enable mbedTLS PEM parsing for the preset CA roots. Without it,
+Zephyr's TLS socket layer rejects those PEM certificates with `-EINVAL` before
+the broker connection can complete.
+Validation: 215 host cases pass, including getters across every preset and custom
+URL port precedence. Heltec V3/TTGO observers and Heltec V3 repeater uplink build
+in an isolated workspace with PEM/Base64 parsing enabled; the PEM parser is
+present in the linked observer ELF. The V3 observer comparison adds 1,748 ELF
+text bytes with unchanged data/BSS. Live broker reconnection remains unverified.
 
-Observer capacity is five with PSRAM and at least 256 KiB chosen SRAM, two with
+Observer capacity is six with PSRAM and at least 256 KiB chosen SRAM, two with
 sufficient SRAM or PSRAM, and one on smaller non-PSRAM targets. The configured
 limit budgets WebSocket/TLS contexts, descriptors, queues and stacks. PSRAM builds
-place queue payloads and the 150,000-byte TLS heap externally; two-slot builds
+place queue payloads and the 300,000-byte TLS heap externally; two-slot builds
 reserve 75,000 bytes for TLS, and one-slot builds 50,000 bytes. Repeater uplinks
-retain one slot by default. Live five-session TLS resource use is not yet hardware
+retain one slot by default. Live six-session TLS resource use is not yet hardware
 verified; compile-time memory budgets are not a packet-loss guarantee.
+The chosen-SRAM query uses `$(DT_CHOSEN_Z_SRAM)` so the comma in `zephyr,sram`
+remains part of one Kconfig function argument. CI checks the resolved 1/2/6
+budgets, including the XIAO ESP32-S3's six slots. Six slot settings are always
+preserved in JSON, independent of the active budget; a new sixth slot defaults
+to `none`. See [ADR 0022](adr/0022-six-mqtt-slots.md).
 
 Portable network settings and preset/CLI logic live in `helpers/UplinkConfig.h`
 and `helpers/MqttConfig.*`. Network settings are JSON-only under `zc.uplink`. The legacy 404-byte `obs_creds`
@@ -1210,6 +1246,8 @@ driver. Persisted in `prefs.json` as `zc.leds_brightness`; it is not part of the
 ### 7.6 WiFi / MQTT / TCP Transports
 
 - **`adapters/wifi/ZephyrWiFiStation.c`**: WiFi STA client (ESP32) used by the observer, the repeater uplink and the WiFi companion.
+  SNTP-enabled builds (observer and repeater uplink) query `eu.pool.ntp.org` after DHCP,
+  before MQTT starts. The build setting `CONFIG_ZEPHCORE_NTP_SERVER` overrides the server.
   The observer and the uplink run with the driver's WiFi power save (minimum modem sleep: the WiFi radio is off
   between the access point's DTIM beacons); the WiFi companion requests power save off, as before. On ESP32
   light-sleep builds the station blocks SoC light sleep until the link is ready (DHCP, SNTP) and its client has
@@ -1385,8 +1423,10 @@ the generated C source lives in the build directory and is rewritten only when
 the revision changes. A missing/unusable repository reports `unknown`; an archive
 nested in another repository does not inherit its parent's revision.
 `FIRMWARE_VERSION`, the companion protocol's 20-byte version field, BLE DIS and
-release/catalog version remain unchanged. The revision has a single C accessor
-(`helpers/BuildRevision.h`) shared by CLI implementations. Git metadata queries
+release/catalog version remain unchanged. MQTT status `firmware_version` includes
+the same revision, for both observers and repeater uplinks (for example,
+`1.18.2-zephcore (12345678-dirty)`). The revision and full version have C accessors
+in `helpers/BuildRevision.h` shared by the CLI and MQTT status producers. Git metadata queries
 read the application repository only; no Zephyr source is modified by this step.
 
 Validation uses a real temporary Git/CMake project to check clean, tracked,

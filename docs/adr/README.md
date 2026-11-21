@@ -26,3 +26,4 @@ restructure; most describe decisions taken earlier. The system view is in [../DE
 | [0019](0019-observer-mqtt-slots.md) | Resource-bounded observer MQTT slots and compatible broker presets |
 | [0020](0020-forwarding-filters.md) | Shared forwarding filters with JSON-only preferences |
 | [0021](0021-power-saving-controls.md) | Power-saving controls and guarded RX profiles |
+| [0022](0022-six-mqtt-slots.md) | Correct MQTT capacity detection and support six PSRAM collectors |

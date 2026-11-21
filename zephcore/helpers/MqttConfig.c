@@ -34,8 +34,6 @@ bool mqtt_slot_endpoint(const struct MqttSlot *slot, struct MqttEndpoint *e)
 	e->topic = p && p->topic_style == MQTT_TOPIC_MESHRANK ?
 		"meshrank/uplink/{token}/{device}/{type}" : *slot->topic && !p ?
 		slot->topic : "meshcore/{iata}/{device}/{type}";
-	if (p && p->topic_style == MQTT_TOPIC_MESHRANK && !*slot->token) return false;
-	if (e->auth == MQTT_AUTH_USERPASS && (!*e->username || !*e->password)) return false;
 	e->port = 1883;
 	if (!strncmp(url, "mqtt://", 7)) url += 7;
 	else if (!strncmp(url, "mqtts://", 8)) { url += 8; e->tls = true; e->port = 8883; }
@@ -58,6 +56,8 @@ bool mqtt_slot_endpoint(const struct MqttSlot *slot, struct MqttEndpoint *e)
 	} else if (!p && slot->port) e->port = slot->port;
 	if (strlen(end) >= sizeof(e->path) || (!e->websocket && *end && strcmp(end, "/"))) return false;
 	snprintf(e->path, sizeof(e->path), "%s", *end ? end : "/");
+	if (p && p->topic_style == MQTT_TOPIC_MESHRANK && !*slot->token) return false;
+	if (e->auth == MQTT_AUTH_USERPASS && (!*e->username || !*e->password)) return false;
 	return true;
 }
 
@@ -190,7 +190,11 @@ int mqtt_config_command(struct ObserverCreds *c, const char *command, char *out,
 	else FIELD("audience", audience)
 #undef FIELD
 	if (dest) {
-		if (!set) { snprintf(out, size, "> %s", dest); return 1; }
+		if (!set) {
+			const struct MQTTPresetDef *preset = mqtt_preset_find(s->preset);
+			snprintf(out, size, "> %s", dest == s->server && preset ? preset->server_url : dest);
+			return 1;
+		}
 		if (strlen(value) >= capacity) { snprintf(out, size, "Error: value too long"); return 1; }
 		if (dest == s->preset && strcmp(value, "none") && strcmp(value, "custom") && !mqtt_preset_find(value)) {
 			snprintf(out, size, "Error: unknown preset"); return 1;
@@ -216,7 +220,13 @@ int mqtt_config_command(struct ObserverCreds *c, const char *command, char *out,
 		}
 		strcpy(dest, value);
 	} else if (len == 4 && !memcmp(field, "port", 4)) {
-		if (!set) { snprintf(out, size, "> %u", s->port); return 1; }
+		if (!set) {
+			struct MqttEndpoint endpoint;
+			/* Transport fields remain available when authentication is incomplete. */
+			mqtt_slot_endpoint(s, &endpoint);
+			snprintf(out, size, "> %u", endpoint.port);
+			return 1;
+		}
 		unsigned port;
 		if (!number(value, 65535, &port) || !port) { snprintf(out, size, "Error: port range 1-65535"); return 1; }
 		s->port = port;

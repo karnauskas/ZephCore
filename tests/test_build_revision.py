@@ -30,11 +30,13 @@ class BuildRevisionTest(unittest.TestCase):
             (source / "CMakeLists.txt").write_text(
                 'cmake_minimum_required(VERSION 3.20)\nproject(revision_test C)\n'
                 'add_executable(app main.c)\n'
+                'target_compile_definitions(app PRIVATE FIRMWARE_VERSION="1.18.2-zephcore")\n'
                 f'include("{MODULE.as_posix()}")\n'
                 'zephcore_add_build_revision(app "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")\n')
             (source / "main.c").write_text(
                 '#include <stdio.h>\nconst char *zephcore_build_revision(void);\n'
-                'int main(void) { puts(zephcore_build_revision()); return 0; }\n')
+                'const char *zephcore_firmware_version(void);\n'
+                'int main(void) { puts(zephcore_build_revision()); puts(zephcore_firmware_version()); return 0; }\n')
             (source / ".gitignore").write_text('ignored\n')
             run("git", "init", "-q")
             run("git", "add", ".")
@@ -46,7 +48,8 @@ class BuildRevisionTest(unittest.TestCase):
 
             def check(expected):
                 run("cmake", "--build", str(build))
-                self.assertEqual(run(str(executable)), expected)
+                self.assertEqual(run(str(executable)),
+                                 expected + "\n1.18.2-zephcore (" + expected + ")")
 
             check(commit)
             stamp = generated.stat().st_mtime_ns
