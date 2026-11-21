@@ -20,6 +20,9 @@ Add `TEST(function_name, "UNIT-AREA-NNN", "description")` to a `unit/*_tests.cpp
 `CMakeLists.txt`). The binary refuses duplicate IDs. Use `CHECK`, not `assert`, and independent expected
 values: never copy the production algorithm into the test or loosen an expectation to match a defect.
 
+Host tooling and build-system checks are Python `unittest` files, `tests/test_*.py`; each file is one case,
+`PY-<NAME>` (`test_build_revision.py` is `PY-BUILD-REVISION`), and passes when it exits 0. They need Git.
+
 ## Boundaries
 
 - `support/zephyr/`: logging, kernel and random headers reduced to what the sources include.

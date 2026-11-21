@@ -1,4 +1,5 @@
 #include <helpers/PowerBudget.h>
+#include <helpers/BuildRevision.h>
 /*
  * SPDX-License-Identifier: MIT
  * CommonCLI - Common CLI command handlers for repeaters
@@ -591,7 +592,7 @@ void CommonCLI::handleCommand(uint32_t sender_timestamp, const char* command, ch
 			snprintf(reply, CLI_REPLY_SIZE, "File system erase: Err");
 		}
 	} else if (memcmp(command, "ver", 3) == 0) {
-		snprintf(reply, CLI_REPLY_SIZE, "%s (Build: %s)", _callbacks->getFirmwareVer(), _callbacks->getBuildDate());
+		snprintf(reply, CLI_REPLY_SIZE, "%s (%s) (Build: %s)", _callbacks->getFirmwareVer(), zephcore_build_revision(), _callbacks->getBuildDate());
 	} else if (memcmp(command, "board", 5) == 0) {
 		snprintf(reply, CLI_REPLY_SIZE, "%s", _board->getManufacturerName());
 	} else if (strcmp(command, "power") == 0) {

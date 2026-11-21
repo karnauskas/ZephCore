@@ -527,6 +527,14 @@ raw-topic publishing and owner/email JWT claims are not implemented here.
 
 ## `get` — Read Configuration
 
+Text firmware version replies include the source commit, for example
+`1.18.2-zephcore (d0e4ca7f-dirty) (Build: 2026 Nov 21)` from `ver`.
+Clean builds omit `-dirty`; tracked/staged edits and non-ignored untracked files
+mark the build dirty. Observers include the same revision in `get version`.
+Builds without usable Git metadata show `unknown`. This metadata refreshes on
+every build; the fixed companion-protocol version and BLE firmware revision keep
+their release-version format.
+
 | Command | Returns |
 |---------|---------|
 | `get name` | Node name |

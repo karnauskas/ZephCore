@@ -165,6 +165,7 @@ revision before implementation:
 - Docs in the same PR: a clause in `docs/ARCHITECTURE.md` when behaviour, an interface or a limit changes;
   `docs/CLI_commands.md` for any CLI change; an ADR when a decision is taken or reversed; the next release's
   `releasenotes/RELEASE_NOTES_<version>-zephcore.md` for anything a user sees.
+- Never modify code in ./zephyr directory
 
 ## PR description
 

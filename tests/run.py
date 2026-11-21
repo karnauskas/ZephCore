@@ -34,6 +34,8 @@ def build(sanitize):
 
 def run_case(binary, case_id):
     # One process per case: the static packet pool is global state.
+    if binary.suffix == ".py":
+        return run_script(binary, case_id)
     try:
         proc = subprocess.run([binary, "--case", case_id], capture_output=True, text=True,
                               errors="replace", timeout=10)
@@ -41,6 +43,16 @@ def run_case(binary, case_id):
         return case_id, False, "timeout after 10 s"
     ok = proc.returncode == 0 and proc.stdout.strip() == f"PASS {case_id}"
     return case_id, ok, proc.stdout + proc.stderr
+
+
+def run_script(script, case_id):
+    """A tests/test_*.py case passes when its unittest run exits 0."""
+    try:
+        proc = subprocess.run([sys.executable, script], capture_output=True, text=True,
+                              errors="replace", timeout=90)
+    except subprocess.TimeoutExpired:
+        return case_id, False, "timeout after 90 s"
+    return case_id, proc.returncode == 0, proc.stdout + proc.stderr
 
 
 def main(argv=None):
@@ -65,6 +77,8 @@ def main(argv=None):
                 print(f"duplicate case {case_id}", file=sys.stderr)
                 return 2
             cases[case_id] = (binary, name)
+    for script in sorted((ROOT / "tests").glob("test_*.py")):
+        cases["PY-" + script.stem[5:].upper().replace("_", "-")] = (script, script.stem)
     if args.action == "list":
         for case_id, (_, name) in cases.items():
             print(f"{case_id}  {name}")

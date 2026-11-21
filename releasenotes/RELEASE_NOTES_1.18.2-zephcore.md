@@ -114,3 +114,10 @@ Companions and repeaters now support `!sping` in public `#test`. Enable it with
 the same compact Pong format as `!ping` and follow the recorded hop path in
 reverse using direct routing, with no flood fallback. The setting persists
 independently from `pingbot`. Hardware reverse-route testing is pending.
+
+## Firmware build revision
+
+Text `ver` responses and observer `get version` now include the Git commit,
+with `-dirty` for local changes. Incremental builds refresh this metadata without
+reconfiguring. Protocol, BLE and release version strings keep their existing
+format; source archives without usable Git metadata show `unknown`.

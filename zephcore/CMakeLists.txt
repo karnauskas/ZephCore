@@ -351,6 +351,9 @@ if(CONFIG_ZEPHCORE_LBT_LOGGING)
 endif()
 add_definitions(-DFIRMWARE_VERSION="${_zc_fw_version}")
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_revision.cmake)
+zephcore_add_build_revision(app "${CMAKE_CURRENT_SOURCE_DIR}/.." "${CMAKE_CURRENT_BINARY_DIR}")
+
 add_subdirectory(lib/monocypher)
 target_link_libraries(app PRIVATE monocypher)
 
