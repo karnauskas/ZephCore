@@ -17,6 +17,9 @@ The server can be overridden with the `CONFIG_ZEPHCORE_NTP_SERVER` build setting
 `help` and `?` now describe the commands available for the running role. USB
 prints the full list; app and mesh replies include `help <start>` continuations.
 
+The XIAO ESP32-S3 + WIO-SX1262 now reports `Xiao S3 WIO` as its hardware
+model, matching original firmware in MQTT, board queries and BLE information.
+
 ## Bluetooth updates for ESP32 companions
 
 ESP32 companions can now be updated from a phone over Bluetooth, the way nRF companions already
