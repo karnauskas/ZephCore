@@ -684,6 +684,25 @@ budget truncates whole hop IDs with `,...`. Repeater responses use the
 request's region scope through `sendFloodReply`; companions use channel scope.
 Observers remain listen-only; room servers do not run pingbot.
 
+The independent JSON-only `zc.spingbot` switch (default off) enables exactly
+`!sping` under the same authenticated `#test` flood rules. It shares the Pong
+formatter but uses `sendDirect` with the incoming path hashes reversed as whole
+one-/two-/three-byte units; the packed path length retains its hash width.
+Zero hops stays direct zero-hop. No flood fallback is added. This constrains
+the route by recorded hash prefixes rather than proving physical relay identity;
+hash collisions and asymmetric radio links remain protocol limits. The packet
+remains channel-encrypted group text. Both responder modes keep local delivery,
+mesh deduplication, queue limits and airtime scheduling unchanged. Path reversal
+uses a fixed `MAX_PATH_SIZE` stack buffer; no packet-path heap is added.
+
+Validation: 211 host cases pass, including independent triggers, hash-unit path
+reversal at all supported widths, zero/max-hop boundaries, JSON persistence and
+unchanged legacy codec bytes. Firmware builds pass for XIAO nRF52840 repeater,
+RAK4631 companion and XIAO ESP32-S3 repeater (sysbuild). Compared with the saved
+pre-change local nRF builds, ELF text increases by 300 bytes for the repeater and
+356 bytes for the companion, with no data/BSS increase. Hardware reverse-link
+delivery and stack peaks have not been measured.
+
 ### Antenna measurement statistics
 
 Companion and repeater roles share `helpers/AntennaStats.h`. CLI commands

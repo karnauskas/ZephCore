@@ -1109,6 +1109,8 @@ void CommonCLI::handleGetCmd(uint32_t sender_timestamp, const char* command, cha
 #if defined(CONFIG_ZEPHCORE_ROLE_REPEATER) || defined(CONFIG_ZEPHCORE_ROLE_COMPANION)
 	} else if (strcmp(config, "pingbot") == 0) {
 		snprintf(reply, CLI_REPLY_SIZE, "> %s", _prefs->pingbot ? "on" : "off");
+	} else if (strcmp(config, "spingbot") == 0) {
+		snprintf(reply, CLI_REPLY_SIZE, "> %s", _prefs->spingbot ? "on" : "off");
 #endif
 	// ZEPHCORE: common reserve policy.
 	} else if (strcmp(config, "power.budget") == 0) {
@@ -1585,12 +1587,13 @@ void CommonCLI::handleSetCmd(uint32_t sender_timestamp, const char* command, cha
 		}
 #endif
 #if defined(CONFIG_ZEPHCORE_ROLE_REPEATER) || defined(CONFIG_ZEPHCORE_ROLE_COMPANION)
-	} else if (memcmp(config, "pingbot ", 8) == 0) {
-		int on = cliOnOff(&config[8], cliDefaults()->pingbot);
+	} else if (memcmp(config, "pingbot ", 8) == 0 || memcmp(config, "spingbot ", 9) == 0) {
+		bool same_path = config[0] == 's';
+		int on = cliOnOff(config + (same_path ? 9 : 8), same_path ? cliDefaults()->spingbot : cliDefaults()->pingbot);
 		if (on < 0) {
 			strcpy(reply, "Error: must be on, off or default");
 		} else {
-			_prefs->pingbot = (uint8_t)on;
+			(same_path ? _prefs->spingbot : _prefs->pingbot) = (uint8_t)on;
 			savePrefs();
 			strcpy(reply, "OK");
 		}

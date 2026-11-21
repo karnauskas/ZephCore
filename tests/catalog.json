@@ -991,6 +991,21 @@
       "id": "UNIT-PJSON-022",
       "name": "RX power saving settings round trip without changing legacy preferences and retain remote authorization",
       "source": "tests/unit/prefs_json_tests.cpp"
+    },
+    {
+      "id": "UNIT-PINGBOT-006",
+      "name": "Same-path ping is independently enabled and keeps the compact pong format",
+      "source": "tests/unit/pingbot_tests.cpp"
+    },
+    {
+      "id": "UNIT-PINGBOT-007",
+      "name": "Same-path replies reverse hop order while preserving hash bytes width and zero-hop paths",
+      "source": "tests/unit/pingbot_tests.cpp"
+    },
+    {
+      "id": "UNIT-PINGBOT-008",
+      "name": "Same-path ping defaults off persists independently and leaves legacy codec bytes unchanged",
+      "source": "tests/unit/prefs_json_tests.cpp"
     }
   ]
 }

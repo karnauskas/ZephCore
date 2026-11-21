@@ -134,6 +134,7 @@ struct NodePrefs {
 	uint8_t _reserved_apc_enabled;
 	uint8_t _reserved_apc_margin;
 	uint8_t pingbot;                // JSON-only, public #test responder, default off
+	uint8_t spingbot;               // JSON-only, reverse-path #test responder, default off
 	uint8_t adaptive_power;         // JSON-only power budget, default off
 	uint8_t immune, winter, winter_auto; // JSON-only observation controls, default off
 	uint8_t wardriving;             // JSON-only: 0 allow, 1 block unscoped, 2 block all floods
@@ -330,6 +331,7 @@ static inline void sanitizeNodePrefs(NodePrefs* p) {
 	p->leds_hb_mode        = saneEnum(p->leds_hb_mode, LEDS_HB_MAX);
 	p->led_brightness      = clampPref<uint8_t>(p->led_brightness, 0, 100);
 	p->pingbot = saneBool<uint8_t>(p->pingbot, 0);
+	p->spingbot = saneBool<uint8_t>(p->spingbot, 0);
 	p->forward_filters.one_byte = saneBool<uint8_t>(p->forward_filters.one_byte, 0);
 	p->forward_filters.data = saneBool<uint8_t>(p->forward_filters.data, 1);
 	p->forward_filters.public_channel = saneBool<uint8_t>(p->forward_filters.public_channel, 0);

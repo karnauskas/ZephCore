@@ -498,3 +498,21 @@ TEST(pjson_rxps, "UNIT-PJSON-022", "RX power saving settings round trip without 
         CHECK(isRemoteCompanionCommand(cmd));
     CHECK(!isRemoteCompanionCommand("set radio.rxpsx on"));
 }
+
+TEST(spingbot_prefs, "UNIT-PINGBOT-008", "Same-path ping defaults off persists independently and leaves legacy codec bytes unchanged") {
+	for (bool server : {false,true}) {
+		NodePrefs p = defaults(), loaded = defaults();
+		CHECK(!p.spingbot && !p.pingbot);
+		uint8_t before[SERVER_PREFS_SIZE], after[SERVER_PREFS_SIZE];
+		size_t n = server ? serverPrefsEncode(p,before,sizeof(before)) : companionPrefsEncode(p,before,sizeof(before));
+		p.spingbot = 1;
+		size_t m = server ? serverPrefsEncode(p,after,sizeof(after)) : companionPrefsEncode(p,after,sizeof(after));
+		CHECK(n == m && !memcmp(before,after,n));
+		MemStream out; CHECK(server ? serverPrefsToJson(p,out) : companionPrefsToJson(p,out));
+		CHECK(server ? serverPrefsFromJson(loaded,out) : companionPrefsFromJson(loaded,out));
+		CHECK(loaded.spingbot && !loaded.pingbot);
+		loaded = defaults(); MemStream missing("{}");
+		CHECK(server ? serverPrefsFromJson(loaded,missing) : companionPrefsFromJson(loaded,missing));
+		CHECK(!loaded.spingbot);
+	}
+}

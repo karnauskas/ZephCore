@@ -708,6 +708,17 @@ An old GPS fix cannot detect a new zone entry. See
 - `get pingbot` — show `on` or `off`.
 - `set pingbot on|off|default` — enable or disable the public `#test` responder;
   `default` is off. Saved in `prefs.json` and effective immediately.
+- `get spingbot` — show the independent same-path responder switch.
+- `set spingbot on|off|default` — enable replies to `!sping`; default off.
+
+`!sping` uses the same channel, trigger rules and response format as `!ping`.
+Its reply uses direct routing over the received flood's recorded hop IDs in
+reverse order, preserving one-, two- or three-byte hashes. A zero-hop request
+gets a zero-hop direct reply. There is no flood fallback if a reverse link is
+unavailable. Both switches persist independently in `prefs.json` and apply
+immediately. The path consists of hash prefixes, so hash collisions and asymmetric
+links can prevent an exact physical return. The reply remains a group message,
+not a private message; nearby channel listeners can hear the final radio hop.
 
 When enabled, send exactly `!ping` in public `#test`. The node listens without
 using a saved channel slot and replies, for example:

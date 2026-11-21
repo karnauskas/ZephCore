@@ -3491,7 +3491,7 @@ bool CompanionMesh::handleCmdSendRawPacket(const uint8_t *data, size_t len)
 int CompanionMesh::searchChannelsByHash(const uint8_t *hash, mesh::GroupChannel channels[], int max_matches)
 {
 	int count = BaseChatMesh::searchChannelsByHash(hash, channels, max_matches);
-	return pingbotSearch(prefs.pingbot, hash, channels, count, max_matches);
+	return pingbotSearch(prefs.pingbot || prefs.spingbot, hash, channels, count, max_matches);
 }
 
 void CompanionMesh::onGroupDataRecv(mesh::Packet *packet, uint8_t type, const mesh::GroupChannel& channel,
@@ -3501,11 +3501,23 @@ void CompanionMesh::onGroupDataRecv(mesh::Packet *packet, uint8_t type, const me
 		uint8_t payload[PINGBOT_PAYLOAD_SIZE];
 		size_t size = pingbotReply(prefs.pingbot, channel, *packet, data, len,
 			(int)_radio->getLastRSSI(), prefs.node_name, getRTCClock()->getCurrentTime(), payload);
+		bool same_path = false;
+		if (!size) {
+			size = pingbotReply(prefs.spingbot, channel, *packet, data, len,
+				(int)_radio->getLastRSSI(), prefs.node_name, getRTCClock()->getCurrentTime(), payload, true);
+			same_path = size != 0;
+		}
 		if (size) {
 			uint32_t timestamp = getRTCClock()->getCurrentTimeUnique();
 			memcpy(payload, &timestamp, sizeof(timestamp));
 			auto *reply = createGroupDatagram(PAYLOAD_TYPE_GRP_TXT, channel, payload, size);
-			if (reply) sendFloodScoped(channel, reply);
+			if (reply) {
+				if (same_path) {
+					uint8_t path[MAX_PATH_SIZE];
+					pingbotReversePath(*packet, path);
+					sendDirect(reply, path, packet->path_len);
+				} else sendFloodScoped(channel, reply);
+			}
 		}
 	}
 	if (findChannelIdx(channel) >= 0) BaseChatMesh::onGroupDataRecv(packet, type, channel, data, len);
