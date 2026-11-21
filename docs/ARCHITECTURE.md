@@ -1388,7 +1388,7 @@ starts at `CONFIG_ZEPHCORE_LED_DEFAULT_BRIGHTNESS` (100; `sensecap_solar` 10).
 ### 7.6 WiFi / MQTT / TCP Transports
 
 - **`adapters/wifi/ZephyrWiFiStation.c`**: WiFi STA client (ESP32) used by the observer, the repeater uplink and the WiFi companion.
-  SNTP-enabled builds (observer and repeater uplink) query `eu.pool.ntp.org` after DHCP,
+  SNTP-enabled builds (observer and repeater uplink) query `lt.pool.ntp.org` after DHCP,
   before MQTT starts. The build setting `CONFIG_ZEPHCORE_NTP_SERVER` overrides the server.
   The observer and the uplink run with the driver's WiFi power save (minimum modem sleep: the WiFi radio is off
   between the access point's DTIM beacons); the WiFi companion requests power save off, as before. On ESP32

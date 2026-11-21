@@ -305,7 +305,7 @@ config ZEPHCORE_MQTT_CONNECTIONS
 config ZEPHCORE_NTP_SERVER
 	string "NTP server"
 	depends on SNTP
-	default "eu.pool.ntp.org"
+	default "lt.pool.ntp.org"
 	help
 	  Server queried after WiFi obtains an IPv4 address, before MQTT starts.
 

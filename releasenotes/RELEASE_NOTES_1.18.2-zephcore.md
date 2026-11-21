@@ -11,7 +11,7 @@ longer repeated.
 MQTT status `firmware_version` now includes the Git commit and `-dirty` marker
 for observers and repeater uplinks, matching text version responses.
 
-Observer and repeater uplink time sync now defaults to `eu.pool.ntp.org`.
+Observer and repeater uplink time sync now defaults to `lt.pool.ntp.org`.
 The server can be overridden with the `CONFIG_ZEPHCORE_NTP_SERVER` build setting.
 
 `help` and `?` now describe the commands available for the running role. USB
