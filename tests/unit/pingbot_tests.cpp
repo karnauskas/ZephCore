@@ -109,3 +109,33 @@ TEST(pingbot_addressee, "UNIT-PINGBOT-005", "Pingbot addresses bounded sender na
 	memcpy(p.data + 5, "!ping", 5);
 	CHECK(p.run() > 0 && p.text().find("Pong -97(good)/-0.25(fair)") != std::string::npos);
 }
+
+TEST(spingbot_match, "UNIT-PINGBOT-006", "Same-path ping is independently enabled and keeps the compact pong format") {
+	Ping p;
+	memset(p.data + 5, 0, sizeof(p.data) - 5);
+	strcpy(reinterpret_cast<char *>(p.data + 5), "Alice: !sping");
+	CHECK(p.run() == 0);
+	CHECK(pingbotReply(false,pingbotChannel(),p.packet,p.data,32,-97,"Node",1234,p.reply,true) == 0);
+	CHECK(pingbotReply(true,pingbotChannel(),p.packet,p.data,32,-97,"Node",1234,p.reply,true) > 0);
+	CHECK(p.text() == "Node: Pong @[Alice] -97(good)/-0.25(fair) ABCD,1234");
+	for (const char *text : {"Alice: !sping extra", "Alice: !spingbot", "Alice: say !sping", "Alice: !ping"}) {
+		memset(p.data + 5,0,sizeof(p.data) - 5); strcpy(reinterpret_cast<char *>(p.data + 5),text);
+		CHECK(pingbotReply(true,pingbotChannel(),p.packet,p.data,32,-97,"Node",1234,p.reply,true) == 0);
+	}
+	CHECK(p.reply[PINGBOT_PAYLOAD_SIZE] == 0xA5);
+}
+
+TEST(spingbot_path, "UNIT-PINGBOT-007", "Same-path replies reverse hop order while preserving hash bytes width and zero-hop paths") {
+	Ping p; uint8_t path[MAX_PATH_SIZE + 1];
+	for (unsigned width = 1; width <= 3; ++width)
+	for (unsigned count : {0U,1U,2U, unsigned(MAX_PATH_SIZE / width < 63 ? MAX_PATH_SIZE / width : 63)}) {
+		p.packet.setPathHashSizeAndCount(width,count);
+		for (unsigned i = 0; i < MAX_PATH_SIZE; ++i) p.packet.path[i] = i + 1;
+		memset(path,0xA5,sizeof(path));
+		pingbotReversePath(p.packet,path);
+		for (unsigned hop = 0; hop < count; ++hop)
+			CHECK(!memcmp(path + hop * width,p.packet.path + (count - hop - 1) * width,width));
+		CHECK(path[width * count] == 0xA5);
+		CHECK(p.packet.getPathHashSize() == width && p.packet.getPathHashCount() == count);
+	}
+}

@@ -106,3 +106,11 @@ Capable ESP32 room servers now use the repeater light-sleep policy. Fresh server
 GPS settings default to daily acquisition; saved intervals remain unchanged.
 Companion authorized remote CLI supports power-saving and GPS controls.
 Hardware battery-current, wake and reception-loss measurements remain pending.
+
+## Same-path ping replies
+
+Companions and repeaters now support `!sping` in public `#test`. Enable it with
+`set spingbot on` (default off); `get spingbot` shows the setting. Replies use
+the same compact Pong format as `!ping` and follow the recorded hop path in
+reverse using direct routing, with no flood fallback. The setting persists
+independently from `pingbot`. Hardware reverse-route testing is pending.

@@ -80,6 +80,7 @@ protected:
 	{
 		def("radio_good", _recovery);
 		def("pingbot", _p->pingbot);
+		def("spingbot", _p->spingbot);
 		def("filter_1byte", _p->forward_filters.one_byte);
 		def("filter_data", _p->forward_filters.data);
 		def("filter_public", _p->forward_filters.public_channel);
