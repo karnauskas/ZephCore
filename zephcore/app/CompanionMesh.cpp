@@ -1045,6 +1045,8 @@ static bool isRemoteCompanionCommand(const char *cmd)
 		"gps guard", "gps fence", "gps ref",  /* CONFIG_ZEPHCORE_GPS_GUARD */
 		"antenna",
 		"filter",
+		"get radio.rxps", "powersaving", "powersaving on", "powersaving off",
+		"get gps", "get gps duty", "get rxduty",
 	};
 	static const char *const prefix[] = {
 		"set radio ", "set af ", "set dutycycle ", "set int.thresh ", "set cad ",
@@ -1058,6 +1060,7 @@ static bool isRemoteCompanionCommand(const char *cmd)
 		"gps guard ", "gps fence ",
 		"antenna ",
 		"filter ",
+		"set radio.rxps ", "set gps duty ", "set rxduty ",
 	};
 	for (const char *e : exact) {
 		if (strcmp(cmd, e) == 0) return true;
