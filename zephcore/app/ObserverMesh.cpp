@@ -1,5 +1,6 @@
 #include <helpers/FeatureObservation.h>
 #include <helpers/BuildRevision.h>
+#include <helpers/IdentityRestore.h>
 #include <helpers/PowerBudget.h>
 /*
  * SPDX-License-Identifier: MIT
@@ -115,7 +116,7 @@ void ObserverMesh::buildStatusJson(const char *status, char *out, size_t out_siz
 #else
 		"unknown",
 #endif
-		FIRMWARE_VERSION,
+		zephcore_firmware_version(),
 		_board.getBattMilliVolts(),
 		uptime_secs,
 		0u,                                              /* debug_flags */
@@ -320,6 +321,9 @@ void ObserverMesh::noteTrustedTimeSync()
 
 bool ObserverMesh::handleCLI(const char *command, char *reply, int reply_size)
 {
+	if (exportPrivateKeyCommand(command, _self_id, reply, reply_size)) return false;
+	if (restorePrivateKeyCommand(command, reply, reply_size,
+		[this](const LocalIdentity &identity) { return _store->saveIdentity(identity); })) return false;
 	auto *radio = static_cast<LoRaRadio *>(_radio);
 	if (!strcmp(command, "get radio.rxps")) {
 		radio->formatRxPowerSaving(reply, reply_size);

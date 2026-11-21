@@ -237,6 +237,8 @@ static void print_banner(void)
 	cli_println("get board                  Board name");
 	cli_println("get version                Firmware version and build date");
 	cli_println("get public.key             Node public key (hex)");
+	cli_println("get prv.key / get priv.key  Full expanded private key (128 hex)");
+	cli_println("set prv.key <128 hex>      Restore expanded private key; reboot to apply");
 	cli_println("get radio                  LoRa radio parameters");
 	cli_println("get lat / get lon          Configured position");
 	cli_println("get wifi.ssid              Configured WiFi network");

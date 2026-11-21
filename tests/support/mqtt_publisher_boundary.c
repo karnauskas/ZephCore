@@ -1,4 +1,5 @@
 /* Runs the production worker against deterministic MQTT/socket boundaries. */
+#define CONFIG_ZEPHCORE_MQTT_CONNECTIONS 6
 #define k_uptime_get mqtt_test_uptime
 #include <setjmp.h>
 #include <stdlib.h>
@@ -214,4 +215,28 @@ int test_mqtt_transports(void)
 	        (const char*)b->client.password->utf8, b->client.password->size, "mqtt.waev.app")) return 0;
 	b->client.transport.websocket.sock = 11;
 	return get_sock(b) == 11 && !strcmp(b->client.transport.websocket.config.url, "/mqtt");
+}
+
+int test_mqtt_six_fanout(void)
+{
+	static struct ObserverCreds creds;
+	memset(&creds, 0, sizeof(creds)); observer_creds_init(&creds);
+	creds.mqtt_configured = 1;
+	for (unsigned i = 0; i < 6; ++i) mqtt_slot_init(&creds.slots[i], "tennmesh");
+	test_auth_init(); mqtt_publisher_start(&creds, "observer", "status", "packets");
+	strcpy(mqtt_publisher_stage(NULL), "sample"); mqtt_publisher_commit_packet(4, 6);
+	struct pub_msg message;
+	for (unsigned i = 0; i < 6; ++i) {
+		if (s_brokers[i].index != i || s_brokers[i].queued != 1 ||
+		    k_msgq_get(&s_brokers[i].queue, &message, K_NO_WAIT) ||
+		    message.payload_len != 6 || strcmp(message.payload, "sample")) return 0;
+	}
+	creds.slots[5].filter = 0;
+	mqtt_publisher_commit_packet(4, 6);
+	if (s_brokers[5].queue.count || s_brokers[5].filtered != 1) return 0;
+	for (unsigned i = 0; i < 5; ++i) if (s_brokers[i].queue.count != 1) return 0;
+	mqtt_publisher_reconnect_slot(5);
+	if (s_brokers[5].events.bits != PUB_RECONNECT_BIT) return 0;
+	for (unsigned i = 0; i < 5; ++i) if (s_brokers[i].events.bits) return 0;
+	return 1;
 }

@@ -88,7 +88,7 @@ static void do_sntp_and_signal(void)
 {
 #if IS_ENABLED(CONFIG_SNTP)
 	struct sntp_time ts;
-	int rc = sntp_simple("pool.ntp.org", 8000, &ts);
+	int rc = sntp_simple(CONFIG_ZEPHCORE_NTP_SERVER, 8000, &ts);
 	if (rc == 0) {
 		LOG_INF("SNTP synced: %llu", (unsigned long long)ts.seconds);
 		if (s_time_sync_cb) {

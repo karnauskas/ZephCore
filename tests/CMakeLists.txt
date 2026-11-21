@@ -71,6 +71,7 @@ add_executable(zephcore_unit
     ${PRODUCTION}/helpers/MqttConfig.c
     ${PRODUCTION}/helpers/MqttPresets.c
   unit/mqtt_config_tests.cpp
+  support/mqtt_six_slots.c
   unit/mqtt_tests.cpp
   support/mqtt_publisher_boundary.c
   unit/main.cpp

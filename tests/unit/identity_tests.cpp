@@ -1,4 +1,5 @@
 #include "test.h"
+#include <helpers/IdentityRestore.h>
 #include <mesh/Identity.h>
 #include <algorithm>
 #include <array>
@@ -144,4 +145,49 @@ TEST(identity_is_small_order, "UNIT-IDENTITY-008", "isSmallOrder flags exactly t
         }
     }
     for (const auto& vector : vectors) { auto pub = hex(vector.pub); CHECK(!mesh::Identity::isSmallOrder(pub.data())); }
+
+TEST(observer_restore, "UNIT-IDENTITY-010", "Observer key restore validates expanded hex and reports persistence failures") {
+	auto source = identity();
+	uint8_t bytes[PRV_KEY_SIZE]; CHECK(source.writeTo(bytes,sizeof(bytes)) == sizeof(bytes));
+	char text[PRV_KEY_SIZE * 2 + 1]; mesh::Utils::toHex(text,bytes,sizeof(bytes));
+	std::string command = std::string("set prv.key ") + text;
+	char reply[160]; mesh::LocalIdentity saved; int saves = 0; bool persist = true;
+	auto run = [&](const std::string &cmd) {
+		return restorePrivateKeyCommand(cmd.c_str(),reply,sizeof(reply),[&](const mesh::LocalIdentity &id) {
+			++saves; if (persist) saved = id; return persist;
+		});
+	};
+	CHECK(run(command)); CHECK(saves == 1);
+	CHECK(!memcmp(saved.pub_key,source.pub_key,PUB_KEY_SIZE));
+	char pub[PUB_KEY_SIZE * 2 + 1]; mesh::Utils::toHex(pub,source.pub_key,PUB_KEY_SIZE);
+	CHECK(std::string(reply) == std::string("OK, reboot to apply! New pubkey: ") + pub);
+	uint8_t signature[64], msg = 42; saved.sign(signature,&msg,1); CHECK(source.verify(signature,&msg,1));
+	for (const auto &bad : {command.substr(0,command.size()-1), command + "0",
+		std::string("set prv.key ") + std::string(64,'1'), std::string("set prv.key ") + std::string(128,'0'),
+		std::string("set prv.key ") + std::string(127,'0') + "Z", command + " "}) {
+		CHECK(run(bad)); CHECK(saves == 1); CHECK(std::string(reply) == "Error, bad key");
+	}
+	auto other = identity(1); uint8_t other_bytes[PRV_KEY_SIZE]; other.writeTo(other_bytes,sizeof(other_bytes));
+	char other_hex[PRV_KEY_SIZE * 2 + 1]; mesh::Utils::toHex(other_hex,other_bytes,sizeof(other_bytes));
+	persist = false; CHECK(run(std::string("set prv.key ") + other_hex)); CHECK(saves == 2);
+	CHECK(!memcmp(saved.pub_key,source.pub_key,PUB_KEY_SIZE));
+	CHECK(std::string(reply) == "Error, could not save key");
+	CHECK(!run("get prv.key")); CHECK(!run("set prv.keyx " + std::string(text)));
+}
+
+TEST(observer_export, "UNIT-IDENTITY-011", "Observer exports full active expanded key with exact aliases and bounded buffers") {
+	auto source = identity(); char reply[130]; memset(reply,0xA5,sizeof(reply));
+	CHECK(exportPrivateKeyCommand("get prv.key",source,reply,129));
+	CHECK(strlen(reply) == PRV_KEY_SIZE * 2 && (uint8_t)reply[129] == 0xA5);
+	uint8_t key[PRV_KEY_SIZE]; CHECK(mesh::Utils::fromHex(key,sizeof(key),reply));
+	mesh::LocalIdentity restored; CHECK(restored.readFrom(key,sizeof(key)));
+	CHECK(!memcmp(restored.pub_key,source.pub_key,PUB_KEY_SIZE));
+	uint8_t signature[64], msg = 42; restored.sign(signature,&msg,1); CHECK(source.verify(signature,&msg,1));
+	std::string exported(reply);
+	CHECK(exportPrivateKeyCommand("get priv.key",source,reply,sizeof(reply)));
+	CHECK(std::string(reply) == exported);
+	char small[128]; CHECK(exportPrivateKeyCommand("get prv.key",source,small,sizeof(small)));
+	CHECK(std::string(small) == "Error, reply buffer too small");
+	CHECK(!exportPrivateKeyCommand("get prv.keyx",source,reply,sizeof(reply)));
+	CHECK(!exportPrivateKeyCommand("get priv.key extra",source,reply,sizeof(reply)));
 }

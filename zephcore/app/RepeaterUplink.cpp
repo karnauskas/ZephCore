@@ -14,6 +14,7 @@
 
 #include <mesh/Utils.h>
 #include <helpers/MeshcoreJson.h>
+#include <helpers/BuildRevision.h>
 #include <helpers/TxtDataHelpers.h>
 #include <adapters/radio/LoRaRadio.h>
 #include "observer_creds.h"
@@ -195,7 +196,7 @@ void RepeaterMesh::publishUplinkStatus(const char *status)
 #else
 		"unknown",
 #endif
-		FIRMWARE_VERSION,
+		zephcore_firmware_version(),
 		(unsigned)_board.getBattMilliVolts(),
 		(unsigned)(uptime_millis / 1000),
 		(unsigned)_err_flags,

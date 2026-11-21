@@ -104,3 +104,48 @@ TEST(mqtt_routing, "UNIT-MQTT-012", "MQTT presets resolve TCP WebSocket authenti
 	CHECK(f.cmd("set mqtt1.preset waev") == 2);
 	CHECK(mqtt_slot_endpoint(&f.creds.slots[0], &e) && e.lifetime == 3300 && !e.retain);
 }
+
+TEST(mqtt_effective_getters, "UNIT-MQTT-015", "MQTT server and port getters report preset endpoints and effective custom URL ports") {
+	Fixture f;
+	CHECK(f.cmd("set mqtt1.preset atvirastinklas") == 2);
+	CHECK(f.cmd("get mqtt1.server") == 1 && !strcmp(f.out,"> wss://mqtt-mc.atvirastinklas.lt:443"));
+	CHECK(f.cmd("get mqtt1.port") == 1 && !strcmp(f.out,"> 443"));
+	CHECK(f.cmd("set mqtt2.preset analyzer-eu") == 2);
+	CHECK(f.cmd("get mqtt2.server") == 1 && !strcmp(f.out,"> wss://mqtt-eu-v1.letsmesh.net:443/mqtt"));
+	CHECK(f.cmd("get mqtt2.port") == 1 && !strcmp(f.out,"> 443"));
+	for (unsigned i = 0; i < MQTT_PRESET_COUNT; ++i) {
+		mqtt_slot_init(&f.creds.slots[0],MQTT_PRESETS[i].name);
+		CHECK(f.cmd("get mqtt1.server") == 1 && std::string(f.out) == std::string("> ") + MQTT_PRESETS[i].server_url);
+		auto configured = f.creds.slots[0];
+		strcpy(configured.username,"user"); strcpy(configured.password,"password"); strcpy(configured.token,"token");
+		MqttEndpoint endpoint; CHECK(mqtt_slot_endpoint(&configured,&endpoint));
+		char expected[16]; snprintf(expected,sizeof(expected),"> %u",endpoint.port);
+		CHECK(f.cmd("get mqtt1.port") == 1 && !strcmp(f.out,expected));
+		CHECK(!*f.creds.slots[0].server && !f.creds.slots[0].port);
+	}
+	CHECK(f.cmd("set mqtt1.preset custom") == 2);
+	CHECK(f.cmd("set mqtt1.server ws://example.org:9001/mqtt") == 2);
+	CHECK(f.cmd("set mqtt1.port 1884") == 2);
+	CHECK(f.cmd("get mqtt1.port") == 1 && !strcmp(f.out,"> 9001"));
+	CHECK(f.cmd("set mqtt1.server mqtts://example.org") == 2);
+	CHECK(f.cmd("get mqtt1.port") == 1 && !strcmp(f.out,"> 1884"));
+	CHECK(f.cmd("set mqtt1.preset none") == 2);
+	CHECK(f.cmd("get mqtt1.port") == 1 && !strcmp(f.out,"> 0"));
+}
+
+extern "C" int mqtt_six_config_command(ObserverCreds*,const char*,char*,size_t);
+TEST(mqtt_six_slots, "UNIT-MQTT-016", "Six-slot parser configures the sixth collector and enforces the hardware slot boundary") {
+	Fixture f;
+	CHECK(mqtt_six_config_command(&f.creds,"get mqtt.capacity",f.out,sizeof(f.out)) == 1);
+	CHECK(!strcmp(f.out,"> 6"));
+	CHECK(mqtt_six_config_command(&f.creds,"set mqtt6.preset analyzer-eu",f.out,sizeof(f.out)) == 2);
+	CHECK(!strcmp(f.creds.slots[5].preset,"analyzer-eu"));
+	CHECK(mqtt_six_config_command(&f.creds,"get mqtt6.server",f.out,sizeof(f.out)) == 1);
+	CHECK(!strcmp(f.out,"> wss://mqtt-eu-v1.letsmesh.net:443/mqtt"));
+	CHECK(mqtt_six_config_command(&f.creds,"set mqtt6.filter advert,ack",f.out,sizeof(f.out)) == 2);
+	CHECK(f.creds.slots[5].filter == ((1 << 4) | (1 << 3)));
+	CHECK(mqtt_six_config_command(&f.creds,"set mqtt7.preset analyzer-eu",f.out,sizeof(f.out)) == 1);
+	CHECK(strstr(f.out,"range 1-6"));
+	CHECK(f.cmd("get mqtt6.preset") == 1 && strstr(f.out,"range 1-2"));
+	for (unsigned i = 0; i < 5; ++i) CHECK(!strcmp(f.creds.slots[i].preset,"none"));
+}

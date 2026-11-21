@@ -100,3 +100,8 @@ extern "C" int test_mqtt_transports(void);
 TEST(mqtt_transports, "UNIT-MQTT-014", "Broker clients select TCP TLS and WebSocket sockets and preserve preset authentication policies") {
 	CHECK(test_mqtt_transports());
 }
+
+extern "C" int test_mqtt_six_fanout(void);
+TEST(mqtt_six_fanout, "UNIT-MQTT-017", "Six broker queues receive fanout independently with sixth-slot filters and reconnect") {
+	CHECK(test_mqtt_six_fanout());
+}

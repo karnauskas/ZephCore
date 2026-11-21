@@ -8,6 +8,12 @@ longer repeated.
 
 ---
 
+MQTT status `firmware_version` now includes the Git commit and `-dirty` marker
+for observers and repeater uplinks, matching text version responses.
+
+Observer and repeater uplink time sync now defaults to `eu.pool.ntp.org`.
+The server can be overridden with the `CONFIG_ZEPHCORE_NTP_SERVER` build setting.
+
 ## Bluetooth updates for ESP32 companions
 
 ESP32 companions can now be updated from a phone over Bluetooth, the way nRF companions already
@@ -121,3 +127,28 @@ Text `ver` responses and observer `get version` now include the Git commit,
 with `-dirty` for local changes. Incremental builds refresh this metadata without
 reconfiguring. Protocol, BLE and release version strings keep their existing
 format; source archives without usable Git metadata show `unknown`.
+
+## Observer identity restore
+
+Observer USB CLI now supports `set prv.key <128-character hex>` to restore a
+64-byte expanded Ed25519 private key. Validation and storage errors are reported;
+run `reboot` after a successful save to apply the identity to MQTT and topics.
+Existing WiFi, broker and other settings remain intact.
+
+Observer USB CLI also supports `get prv.key` (`get priv.key` alias), returning
+the full active expanded private key as 128 hex characters for backup/restore.
+A saved replacement becomes the active exported identity after reboot.
+
+MQTT slot server/port queries now show the selected preset endpoint instead of
+empty custom overrides and port 0. Custom port queries honor URL port precedence.
+
+Enabled PEM CA parsing in MQTT builds. Preset brokers supply PEM roots; without
+that parser, TLS rejected them with `EINVAL` (`-22`) before MQTT could connect.
+
+## Six MQTT collectors on PSRAM observers
+
+Fixed the SRAM-capacity query that incorrectly limited PSRAM observers to two
+collectors. XIAO ESP32-S3 and Heltec V4 observers now expose six MQTT slots,
+matching the reference firmware. Larger non-PSRAM targets expose two; small
+non-PSRAM targets retain one. Existing settings are preserved and slot six
+starts disabled. Query the build's limit with `get mqtt.capacity`.
