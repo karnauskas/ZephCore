@@ -1,3 +1,4 @@
+#include <helpers/CliHelp.h>
 #include <helpers/PowerBudget.h>
 /*
  * SPDX-License-Identifier: MIT
@@ -298,7 +299,14 @@ static void process_cli_commands(void)
 	while (server_role && k_msgq_get(&cli_cmd_queue, &c, K_NO_WAIT) == 0) {
 		cli_reply_buf[0] = '\0';
 		cli_print("\r\n");
-		server_role->handle_command(c.buf, cli_reply_buf);
+		if (!strcmp(c.buf, "help") || !strcmp(c.buf, "?")) {
+			for (size_t i = 0; const char *text = CliHelp::line(CliHelp::context(), i); ++i) {
+				cli_print(text);
+				cli_print("\r\n");
+			}
+		} else {
+			server_role->handle_command(c.buf, cli_reply_buf);
+		}
 		refresh_ui_radio_state();
 		if (cli_reply_buf[0] != '\0') {
 			cli_print("  -> ");

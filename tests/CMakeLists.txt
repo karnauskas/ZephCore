@@ -38,6 +38,8 @@ execute_process(COMMAND ${Python3_EXECUTABLE}
   "${CMAKE_CURRENT_BINARY_DIR}/sx127x_table.inc" COMMAND_ERROR_IS_FATAL ANY)
 set(PRODUCTION "${CMAKE_CURRENT_LIST_DIR}/../zephcore")
 add_executable(zephcore_unit
+  unit/cli_help_tests.cpp
+  ${PRODUCTION}/helpers/CliHelp.cpp
   unit/rxps_tests.cpp
   ${PRODUCTION}/helpers/RxPowerSaving.cpp
   unit/forward_filter_tests.cpp

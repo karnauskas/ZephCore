@@ -111,6 +111,7 @@ zephcore/
 ├── helpers/                # Shared utilities
 │   ├── compat/                   # Arduino Stream/SHA256/FILESYSTEM over Zephyr, for upstream-verbatim code
 │   ├── BaseChatMesh.cpp/h        # Contact/channel/message base class
+│   ├── CliHelp.cpp/h             # Role-aware help, streamed on USB and paginated in frames
 │   ├── CommonCLI.cpp/h           # Serial/mesh CLI command processor
 │   ├── MeshTimeSync.cpp/h        # Mesh clock-consensus estimator (§4.9)
 │   ├── AdvertDataHelpers.cpp/h   # Advertisement wire format encoder/decoder
@@ -1102,6 +1103,27 @@ Stats: `stats-core/stats-radio/stats-packets`, `clear stats`, `antenna [<0..7>|p
 Time: `clock`, `clock sync`, `time <epoch>`, `set meshtimesync on/off`
 
 Full command reference with constraints and remote-admin restrictions: `CLI_commands.md`.
+
+`helpers/CliHelp` supplies one immutable command/description list filtered by
+role, compiled optional features and local access. USB text consoles stream the
+complete list from the main thread; app/mesh responses use stateless `help <start>`
+continuations within the caller's reply capacity, including request-tag space.
+The observer's boot/help banner uses the same list. Help does not change command
+permissions or the companion's remote allowlist. There is no heap allocation or
+larger transport buffer. The companion resumes help output on the existing TX-drained
+event, retaining its byte offset when the USB TX ring fills. Disconnect cancels
+the stream. Subsequent queued CLI commands run after help finishes.
+
+Validation: 221 host cases pass, including role/feature selection, bounded
+pagination and USB partial-write/cancel/restart coverage. Isolated builds pass
+for TTGO LoRa32 observer, RAK4631 companion and room server, XIAO nRF52840
+repeater, and Heltec V3 repeater uplink. No hardware verification was performed.
+Controlled same-configuration ELF comparisons against the pre-help sources:
+
+| Build | Flash delta (`text + data`) | Static RAM delta (`data + bss`) |
+|---|---:|---:|
+| TTGO LoRa32 observer | -232 B | -8,784 B |
+| RAK4631 companion | +11,820 B | +12 B |
 
 ---
 

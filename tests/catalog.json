@@ -1042,6 +1042,21 @@
       "id": "UNIT-MQTT-017",
       "name": "Six broker queues receive fanout independently with sixth-slot filters and reconnect",
       "source": "tests/unit/mqtt_tests.cpp"
+    },
+    {
+      "id": "UNIT-CLIHELP-001",
+      "name": "Help selects role commands features and local access without leaking other roles",
+      "source": "tests/unit/cli_help_tests.cpp"
+    },
+    {
+      "id": "UNIT-CLIHELP-002",
+      "name": "Help pagination covers every selected command within reply bounds and rejects malformed indexes",
+      "source": "tests/unit/cli_help_tests.cpp"
+    },
+    {
+      "id": "UNIT-CLIHELP-003",
+      "name": "Full USB help resumes after partial writes without losing bytes and can cancel or restart",
+      "source": "tests/unit/cli_help_tests.cpp"
     }
   ]
 }
