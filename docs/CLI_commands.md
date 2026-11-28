@@ -35,9 +35,60 @@ The text CLI of every ZephCore role. Commands are sent over USB serial (CDC-ACM)
 
 ---
 
+## MeshCore web configurator and backup files
+
+Repeater and room-server roles support [config.meshcore.io](https://config.meshcore.io/)
+over their USB text CLI. Connect using Web Serial, read/edit settings, then select
+**Save settings**. Companion devices use the MeshCore companion protocol instead;
+the web configurator is not an observer MQTT or ZephCore extension editor.
+
+Use **Export** to download the configurator's JSON file. To restore, connect the
+target device, select **Import**, review the fields, then **Save settings**. Import
+alone edits the browser form. Radio/identity changes require a reboot; allow the
+site to finish its ACL-save wait before rebooting.
+
+The file contains `vars` plus optional `regions` and `acl`. `radio` is an object,
+booleans remain booleans, owner-info line breaks are JSON newlines, and an identity
+backup stores the 128-character expanded private key as `vars["prv.key"]`.
+For example, a partial settings file accepted by the configurator is:
+
+```json
+{
+  "vars": {
+    "name": "Relay",
+    "radio": {"freq": "869.618", "bw": "62.5", "sf": "8", "cr": "8"},
+    "tx": 20,
+    "advert.interval": 0,
+    "flood.advert.interval": 0,
+    "repeat": true
+  },
+  "regions": {
+    "default": null,
+    "home": "*",
+    "list": [{"name": "*", "parent": null, "flood": true}]
+  },
+  "acl": []
+}
+```
+
+An imported region tree/access list replaces the corresponding browser form;
+include those sections only when intending to restore them. Omitted sections stay
+unchanged. The site exports only settings it supports: the admin password,
+ZephCore-only filters, MQTT settings and other extensions are not included.
+This interchange file is **not** the internal `prefs.json`; do not rename one
+into the other. Private-key access remains local USB only.
+
+Legacy RX/flood/direct delay settings are adaptive and omitted from new exports.
+Their setters retain legacy compatibility. `get adc.multiplier` returns only a
+number; use `get adc.status` for voltage/calibration details. If the complete
+region tree cannot fit the local reply, `region` returns an unsupported diagnostic
+instead of a partial tree, disabling the site's region editor/export for that tree.
+Manage larger trees through the CLI; the site also disables editing when its own
+160-byte size heuristic detects truncation.
+
 ## Help
 
-`help` (or `?`) on the USB text console prints the full command list with brief
+`help`, `.help` or `?` on the USB text console prints the full command list with brief
 syntax and descriptions for the running role. Optional WiFi, uplink and battery
 shutdown commands appear only when their feature is compiled in. Commands for
 other roles are omitted. Hardware-dependent commands can still report that the
@@ -45,7 +96,7 @@ hardware is unavailable.
 
 App and remote-admin replies are bounded, so `help` returns the first entries
 and a `Next: help <start>` continuation. Send that exact command to continue;
-`help <start>` also works on USB. Private-key export, factory reset, ACL dumps
+`help <start>` and `.help <start>` also work on USB. Private-key export, factory reset, ACL dumps
 and other local-only commands are omitted from remote help. Existing transport
 permissions still apply, including the companion's remote-command allowlist.
 `get|set` in a help line means two commands; the value is needed only for `set`.
@@ -369,21 +420,36 @@ fwd add both allow type=grp_txt channel=#hamradio
 ## Repeater Uplink (ZephCore only; ESP32 + `CONFIG_ZEPHCORE_REPEATER_UPLINK`)
 
 These commands configure observer-style WiFi+MQTT packet reporting from repeater role.
-All `set uplink.*` changes are saved immediately and only applied after reboot.
+Uplink settings save immediately. Reboot to apply connection changes. The USB
+console also lists and configures collectors with the same commands as observer:
+
+```text
+get mqtt.presets
+get mqtt.capacity
+set mqtt1.preset analyzer-eu
+get mqtt1.preset
+```
+
+Use `get mqtt.presets <start>` with the returned continuation index. The
+`mqttN.*` commands include the preset, server, port, credentials, token,
+topic, audience, and filter. The selected preset supplies its broker endpoint.
+Set `wifi.ssid`, `wifi.psk` and `uplink.enable on` before rebooting. A legacy
+`uplink.mqtt.host`, `port`, or `tls` write reconfigures slot 1 as the legacy custom endpoint.
 
 | Command | Description |
 |---------|-------------|
 | `get uplink.status` | Uplink runtime state: enabled flag, WiFi state, MQTT state, reboot-required flag |
-| `get uplink.enable` | Uplink enable flag (`on`/`off`) |
-| `get uplink.wifi.ssid` | Configured WiFi SSID |
+| `get uplink.enable` | Uplink enable flag (`on`/`off`), saved in `prefs.json` |
+| `get wifi.status` | Uplink WiFi state: `connected` or `disconnected` |
+| `get wifi.ssid` / `get uplink.wifi.ssid` | Configured WiFi SSID |
 | `get uplink.mqtt.host` | Configured MQTT broker host |
 | `get uplink.mqtt.port` | Configured MQTT broker port |
 | `get uplink.mqtt.tls` | MQTT TLS mode (`0`/`1`) |
 | `get uplink.mqtt.user` | Derived `v1_<PUBLIC_KEY>` username |
 | `get uplink.mqtt.iata` | Configured IATA/site code used in MQTT topic |
 | `set uplink.enable <on\|off>` | Enable or disable repeater uplink *(reboot required)* |
-| `set uplink.wifi.ssid <ssid>` | Set WiFi SSID *(reboot required)* |
-| `set uplink.wifi.psk <psk>` | Set WiFi password *(reboot required)* |
+| `set wifi.ssid <ssid>` / `set uplink.wifi.ssid <ssid>` | Set WiFi SSID *(reboot required)* |
+| `set wifi.psk <psk>` / `set uplink.wifi.psk <psk>` | Set WiFi password *(reboot required)* |
 | `set uplink.mqtt.host <host>` | Set MQTT host *(reboot required)* |
 | `set uplink.mqtt.port <port>` | Set MQTT port 1–65535 *(reboot required)* |
 | `set uplink.mqtt.tls <0\|1>` | Set MQTT TLS mode *(reboot required)* |
@@ -595,9 +661,9 @@ their release-version format.
 | `get lon` | Stored longitude |
 | `get dutycycle` | Duty cycle as percentage (e.g. "50.0%") |
 | `get af` | Raw airtime factor value |
-| `get txdelay` | *(ZephCore)* Contention estimate (copies heard per forward) and the LBT slot window it sizes, e.g. `> slots (est=4.2 win=10)`. Forwards and retries after a busy channel wait a random number of slots from the window; it is 10 slots, more on dense sites (up to 64) |
-| `get rxdelay` | *(deprecated)* Always returns "adaptive (rxdelay deprecated)" |
-| `get direct.txdelay` | *(deprecated)* Always returns "adaptive (direct.txdelay deprecated)" |
+| `get txdelay` | *(ZephCore)* Contention estimate (copies heard per forward) and the LBT slot window it sizes, e.g. `Removed - slots (est=4.2 win=10)`; starts `Removed -` so configurators omit this obsolete setting |
+| `get rxdelay` | *(deprecated)* Returns `Removed - adaptive (rxdelay deprecated)` without a value prefix |
+| `get direct.txdelay` | *(deprecated)* Returns `Removed - adaptive (direct.txdelay deprecated)` without a value prefix |
 | `get flood.max` | Max flood retransmit hops |
 | `get flood.max.unscoped` | Max retransmit hops for un-scoped floods |
 | `get flood.max.advert` | Max retransmit hops for ADVERT floods |
@@ -615,7 +681,7 @@ their release-version format.
 | `get buzzer` | *(Companion and room server)* Buzzer/vibration mode as `<n> (<name>)`: `0 (silent)`, `1 (sound+vib)`, `2 (vibrate)`, `3 (sound)`; upstream's companion replies `> on` / `> off`. On a companion also over the air from a contact with remote CLI permission, as upstream. Compiled out on repeater builds (`#ifndef ZEPHCORE_REPEATER`) — a repeater answers `unknown config: buzzer`. |
 | `get agc.reset.interval` | Removed — replies `Removed - Automatic AGC reset is on`. Periodic AGC recalibration was deleted (it reset the noise floor to its unseeded sentinel on every fire). Use `set rxduty` to cut RX current. |
 | `get multi.acks` | Extra ACK transmit count (`0` or `1`) |
-| `get path.hash.mode` | Path hashing algorithm: `0`, `1`, or `2` |
+| `get path.hash.mode` | Effective path hash mode: `1` (two bytes) or `2` (three bytes) |
 | `get loop.detect` | Loop detection level: `off`, `minimal`, `moderate`, or `strict` |
 | `get twin.guard` | *(ZephCore only, repeater and forwarder)* Twin guard state and the damaged flood copies it has not forwarded since boot or `clear stats`: `> on, 123 refused`. Room servers and companions answer `unknown config` |
 | `get radio.rxgain` | RX gain boost: `on` or `off` |
@@ -641,7 +707,8 @@ their release-version format.
 | `get cad.stats` | *(ZephCore only)* Adaptive-CAD status: header (`a` auto on/off, `o` operating detPeak offset, `pk` absolute peak with family base, `sp` noise-floor RSSI burst quality as `mean-spread-dB/zero-spread-%` (plus `(burst-count rN/bN/aN/dN/cN/lN)` on the local USB console, omitted over the air to protect the 161 B reply budget, where `r` is completed RSSI reads, `b` reads the chip refused as busy, `a` bursts abandoned because of one, `d` attempts turned away before a burst even started by the duty-cycle sleep window, `c` bursts read a second time because they were a seed or 6 dB or more below the floor (the RSSI start-up dip after a receive restart), and `l` bursts dropped because even the second read lay below thermal noise — on a healthy radio `b`/`a` stay at 0, and a large `a` against a near-zero burst count is the signature of a sampler being refused rather than one losing the odd read) — a non-zero mean proves the 8 reads are independent however high the share climbs; only mean `0.0` with a high share indicts the sampler. See `ADAPTIVE_CAD.md`. `bc` busy cap), then a 3-rung window around the operating offset (`*` marks it) with probe/busy/fp/tp/u counts and false-positive rate — the three levels the knee controller reads. `u` is busy probes after which a preamble or header was seen but nothing decoded: a real transmitter, not counted as a false positive. Probing runs even while `cad.auto` is off (dry-run), so this is the observation tool for picking a site-appropriate detPeak. See `ADAPTIVE_CAD.md`. Not available on SX127x boards (no hardware CAD). |
 | `get lbt.stats` | *(ZephCore only)* Listen-before-talk outcomes, one line: `streak` how long LBT has been refusing every transmit right now and `max` the longest such run, `ref` refusals since the last transmit that got out after a clear CAD (counted only; the retry is a random 1-10 slots, counted from the end of the reception the node was waiting for). Then per attempt: `clr` CAD clear and transmitted, `busy` CAD busy with its share of `clr`+`busy`, `rx` busy verdicts followed by a reception within one max-length packet (the busy was real; it undercounts, since a packet whose preamble was missed cannot be decoded), `err` driver errors, `gate` attempts refused before the driver (radio not ready, receiving, previous transmit still ending), `slot` the retry slot width (one CAD + 3 ms), `cad` the CAD length in symbols (4 by default), `ceil` sends made without LBT past `cad.ceiling`. A busy is not transmitted over; it is re-queued and retried a random number of slots after the reception it heard ends, until `cad.ceiling`. SX127x boards show `lbt:none` (no hardware CAD). Reset by `clear stats`. |
 | `get extra.sf` | LR2021 side detectors: the extra spreading factors currently received alongside `sf`, comma-separated (bare, no `> ` prefix), or `No extra SF configured`. Reflects the saved prefs, not what the chip accepted — if the set became invalid after an `sf`/`bw` change it is reported here but was refused at boot (a `WRN` line says so). |
-| `get adc.multiplier` | Battery voltage ADC calibration multiplier |
+| `get adc.multiplier` | Numeric battery ADC calibration multiplier, suitable for configurator export/import |
+| `get adc.status` | *(ZephCore only)* ADC multiplier, battery reading and full-charge calibration target |
 | `get bootloader.ver` | Bootloader version string |
 | `get pm` | *(ZephCore only)* ESP32 light-sleep builds: `> on asleep P% sleeps S/E wake tT gG wW oO radioR btnB [win Ns]` (`off` when powersaving is off): powersaving state, share of uptime asleep, sleeps taken out of light-sleep entries, wake causes (RTC timer, GPIO, WiFi, other), sleeps that ended with the radio IRQ / user button active, and the console window left. Radio wakes should track the packets the node hears. WiFi wakes are the beacons an associated station (the uplink) wakes for: about ten a second on most access points, none without the uplink. Other builds: `Error: no light sleep on this build` |
 | `get pwrmgt.support` | `> supported` on nRF52 (VBUS detection, boot voltage), else `> unsupported` — upstream's reply |
@@ -677,7 +744,7 @@ four radio parameters together, since they are one interop-critical set.
 | `set repeat <on\|off>` | | Enable or disable packet forwarding. **Companion:** off-grid mode, the same as the display toggle ([OFFGRID.md](OFFGRID.md)), local only and applied at once. `on` moves the node to the nearest of 433.000 / 869.495 / 918.000 MHz and starts forwarding; `off` returns to the frequency it left. A node already on an off-grid frequency stays there both ways. BW, SF, CR and TX power are not touched; the frequency move resets the learned CAD offset. Replies `OK - repeat is now ON (869.495 MHz)`, or `Error: no off-grid frequency for this band` on a 2.4 GHz preset. `set radio` / `set freq` to any other frequency turns it off |
 | `set radio <freq>,<bw>,<sf>,<cr>` | freq 150–2500, bw a LoRa bandwidth: 7.8, 10.4, 15.6, 20.8, 31.25, 41.7, 62.5, 125, 250 or 500 kHz (LR1110 boards start at 10.4, LR2021 boards at 31.25 and also take 203, 406, 812 and 1000, SX127x boards start at 62.5). Any other value is refused, sf 5–12, cr 5–8 | **Comma-separated**, not space-separated — spaces parse as a single argument and the command is rejected. Set radio params *(reboot required)*. If freq, bw or sf actually changed, this also performs a full `set cad.reset` and replies `OK - reboot to apply (CAD reset)` — the learned detPeak offset and its probe statistics belong to the old preset. The radio keeps running the old preset, at its learned offset, until the reboot; CAD adaptation is suspended in the meantime so it cannot re-dirty the reset. A cr-only change resets nothing. |
 | `set freq <mhz>` | 150–2500 *(USB only)* | Set frequency alone *(reboot required)*. Same CAD reset as `set radio` when the frequency actually changes. On LR2021 boards a frequency at or above 1500 MHz also moves the radio to its 2.4 GHz front end — see the note below the table. |
-| `set tx <dbm>` | −9 to board max (default 30) | Set TX power; used by the next transmission, without reboot |
+| `set tx <dbm>` | −9 to board max (default 10, or the board's own default) | Set TX power; used by the next transmission, without reboot |
 | `set lat <latitude>` | | Set stored latitude |
 | `set lon <longitude>` | | Set stored longitude |
 | `set dutycycle <pct>` | 10–100 | Set duty cycle percentage (converted to airtime factor internally as `(100/pct)-1`). The floor is 10%, not Arduino's 1%: the stored airtime factor is bounded to 0–9 on load, so a lower duty cycle would run until the next reboot and then silently become 10%. |
@@ -702,7 +769,7 @@ four radio parameters together, since they are one interop-critical set.
 | `set leds.brightness <0-100>` | default **100** (**10** on `sensecap_solar`) | *(ZephCore only)* Brightness of a PWM-capable heartbeat/activity LED, applied live and persisted, `%` suffix accepted. Only boards defining a `heartbeat-pwm-led` or `lora-tx-pwm-led` alias have a dimmable LED; elsewhere the value is stored but has no effect. The default applies only to a node with no saved value; a board picks its own with `CONFIG_ZEPHCORE_LED_DEFAULT_BRIGHTNESS`. Also sits below `set leds`. |
 | `set agc.reset.interval <ms>` | Accepted, ignored | Removed — replies `Removed - Automatic AGC reset is on`. The prefs byte is still read and written so the on-flash layout stays byte-exact, but nothing acts on it. |
 | `set multi.acks <0\|1>` | | Enable extra ACK transmits |
-| `set path.hash.mode <mode>` | 0, 1, or 2 | Path hashing algorithm |
+| `set path.hash.mode <mode>` | 0, 1, 2, or default | Select two-byte (`1`) or three-byte (`2`) hashes for locally originated floods. Both `0` and `default` select mode `1`. |
 | `set loop.detect <mode>` | `off`, `minimal`, `moderate`, `strict` | Loop detection sensitivity |
 | `set twin.guard <on\|off\|default>` | default **on** | *(ZephCore only, repeater and forwarder)* Do not forward a damaged copy of a flood this repeater already forwarded: same type and length as a payload forwarded in the last 60 s, 1-24 bits different, and that payload heard at least twice from other repeaters. The LoRa CRC lets some errors in a packet's last two bytes through, and each such copy would otherwise flood the whole mesh as a new packet. Encrypted packet types only (messages, channel messages, requests, responses, logins, path returns). Applies at once; saved in `prefs.json` |
 | `set radio.rxgain <0\|1\|on\|off>` | | RX gain boost, applied live. Replies `Error: unsupported` on radios without RX boost (SX127x); the pref is still saved. |
@@ -864,10 +931,12 @@ An old GPS fix cannot detect a new zone entry. See
 - `get pingbot` — show `on` or `off`.
 - `set pingbot on|off|default` — enable or disable the public `#test` responder;
   `default` is off. Saved in `prefs.json` and effective immediately.
+- `get pingbot.nick` — show the nickname or `off`.
+- `set pingbot.nick @foo` — answer only `!ping @foo` (and `!sping @foo` when spingbot is on). Nicknames are case-sensitive and accept 1–16 ASCII letters, digits, underscores or hyphens after `@`. Use `off` or `default` to clear it. The setting saves immediately in `prefs.json`.
 - `get spingbot` — show the independent same-path responder switch.
 - `set spingbot on|off|default` — enable replies to `!sping`; default off.
 
-`!sping` uses the same channel, trigger rules and response format as `!ping`.
+`!sping` uses the same channel, response format and nickname rule as `!ping`: a named bot answers only `!sping @name`, an unnamed bot only bare `!sping`.
 Its reply uses direct routing over the received flood's recorded hop IDs in
 reverse order, preserving one-, two- or three-byte hashes. A zero-hop request
 gets a zero-hop direct reply. There is no flood fallback if a reverse link is
@@ -876,7 +945,7 @@ immediately. The path consists of hash prefixes, so hash collisions and asymmetr
 links can prevent an exact physical return. The reply remains a group message,
 not a private message; nearby channel listeners can hear the final radio hop.
 
-When enabled, send exactly `!ping` in public `#test`. The node listens without
+In public `#test`, send `!ping` for an unnamed bot or `!ping @foo` for a bot named `@foo`. Choose distinct nicknames to target individual nodes. The node listens without
 using a saved channel slot and replies, for example:
 
 ```text
@@ -913,7 +982,13 @@ Observer and room-server firmware do not offer this command.
   `poor`, using the pingbot scale above. For example:
   `RSSI=-100/-95.00/-90(good) SNR=-0.25/1.12/2.50(good)`.
 - `antenna probe` — queue one zero-hop discovery request to nearby repeaters.
+  Replies `Err - antenna.stats is off` while collection is off.
 - `antenna reset` — clear samples and cancel collection for the outstanding probe.
+- `get antenna.stats` / `set antenna.stats <on|off|default>` — enable or disable
+  collection; default **off**, saved in `prefs.json`. While off, no adverts or
+  discovery replies are sampled; already stored entries remain readable.
+
+Turn collection on first: `set antenna.stats on`.
 
 Example measurement sequence: `antenna reset`, `antenna probe`, then `antenna`
 and `antenna 0` (and other occupied indices). Repeat probes manually for more
@@ -921,6 +996,9 @@ samples; replies may take time because of contention and discovery rate limits.
 
 The eight-entry RAM table collects direct verified adverts and replies to your
 latest probe. New identities replace the oldest inserted entries when full.
+A neighbour whose first sample is `excellent` (RSSI >= -70 dBm or SNR >= 10 dB)
+is not added, so close nodes do not take slots from the remote ones being
+measured; a neighbour already in the table keeps all its samples.
 RX measures reception at your node; TX SNR is how the neighbour heard your
 probe. TX counts neighbour reports, not transmissions. Remote RSSI is unavailable
 in the existing discovery protocol; `TX=0` means no reports, not failed delivery.

@@ -17,8 +17,15 @@ not match the requested network's modulation settings.
 
 Change the shared `LoRaConfig` defaults to SF8 and CR8 for every board and role.
 Keep 869.618 MHz and 62.5 kHz. Keep the existing 10% duty-cycle default
-(`airtime_factor = 9`) and two-byte path hashes (`path_hash_mode = 1`).
+(`airtime_factor = 9`) and two-byte path hashes (effective mode `1`). The
+default preference is `0`. Setting or loading `0` selects mode `1`.
 Leave TX power under each board's existing limits.
+
+Amended 2026-11-28: the common default TX power
+(`CONFIG_ZEPHCORE_DEFAULT_TX_POWER_DBM`) is 10 dBm instead of 22 dBm. Boards
+that set their own default keep it, and the board maximum still applies. Saved
+TX power is unchanged; only fresh preferences, `set tx default` and the
+invalid-radio fallback use the new value.
 
 ## Consequences
 

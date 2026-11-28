@@ -717,12 +717,14 @@ sleep.
 | Spreading Factor | 8 | |
 | Coding Rate | 4/8 | |
 | Preamble | 16 symbols | |
-| TX Power | 22 dBm | Clamped by `CONFIG_ZEPHCORE_MAX_TX_POWER_DBM` |
+| TX Power | 10 dBm | `CONFIG_ZEPHCORE_DEFAULT_TX_POWER_DBM`; boards may set their own. Clamped by `CONFIG_ZEPHCORE_MAX_TX_POWER_DBM` |
 | Duty cycle | 10% | `airtime_factor = 9` |
-| Path hash size | 2 bytes | `path_hash_mode = 1` |
+| Path hash size | 2 bytes | The preference defaults to `0`, which uses effective mode `1`. |
 
 `helpers/LoRaConfig.h` seeds new preferences with the EU/UK (Narrow) preset;
-saved settings are retained. See [ADR 0018](adr/0018-lithuania-radio-defaults.md).
+saved radio settings are retained. Path mode setters and preference loading normalize
+`0` to `1`. The CLI and companion app report the effective mode. Forwarded
+packets continue to use their encoded path width. See [ADR 0018](adr/0018-lithuania-radio-defaults.md).
 
 ---
 
@@ -743,8 +745,9 @@ mesh::Mesh
 
 Companions and repeaters can enable `set pingbot on` (default off; `zc.pingbot`
 in `prefs.json`). `helpers/PingBot` adds public `#test` to receive-channel lookup
-without a stored channel slot, and handles exactly `!ping` after the normal
-`sender: ` prefix. Configured companion channels continue to reach the app.
+without a stored channel slot. After the normal `sender: ` prefix, it accepts
+bare `!ping` with an empty nickname or `!ping @name` with an exact, case-sensitive
+match to the configured nickname. `zc.pingbot_nick` is JSON-only and defaults empty. Configured companion channels continue to reach the app.
 Only group text floods trigger a reply; normal mesh deduplication and the TX
 queue/duty-cycle rules apply. Work runs on the mesh thread without heap allocation.
 The response body is `Pong @[name] RSSI(label)/SNR(label)` followed by bare,
@@ -759,8 +762,9 @@ budget truncates whole hop IDs with `,...`. Repeater responses use the
 request's region scope through `sendFloodReply`; companions use channel scope.
 Observers remain listen-only; room servers do not run pingbot.
 
-The independent JSON-only `zc.spingbot` switch (default off) enables exactly
-`!sping` under the same authenticated `#test` flood rules. It shares the Pong
+The independent JSON-only `zc.spingbot` switch (default off) enables `!sping`
+under the same authenticated `#test` flood rules and the same nickname rule
+(bare `!sping` when unnamed, exactly `!sping @name` when `zc.pingbot_nick` is set). It shares the Pong
 formatter but uses `sendDirect` with the incoming path hashes reversed as whole
 one-/two-/three-byte units; the packed path length retains its hash width.
 Zero hops stays direct zero-hop. No flood fallback is added. This constrains
@@ -786,8 +790,15 @@ an eight-entry FIFO keyed by full public keys. Existing CLI permissions apply
 to remote use; companion contacts need the remote-CLI permission. Remote replies
 show four-byte key prefixes and omit age so readings and labels fit the 160-byte
 text budget; local replies show full keys and age. The collector uses 728 bytes of
-static RAM per role on nRF52840, no heap or background polling, and no persistent
-settings.
+static RAM per role on nRF52840, no heap or background polling. Collection is gated
+by the JSON-only `antenna_stats` preference (`set antenna.stats on|off`, default
+off): while off, adverts and discovery responses are not sampled and `antenna probe`
+is refused; stored entries stay readable until `antenna reset` or reboot.
+
+An identity not yet stored is never inserted from a sample at `excellent` signal
+(RSSI >= -70 dBm or SNR >= 10 dB, the `helpers/SignalQuality.h` thresholds), so
+nearby peers cannot fill or evict the eight slots meant for distant ones. An
+identity already stored keeps every sample, excellent or not.
 
 RX samples come from verified, zero-hop, non-share adverts and matched zero-hop
 discovery responses. Arbitrary packets cannot reliably identify their immediate
@@ -1028,12 +1039,13 @@ Autonomous operation features:
 - **Wardriving forwarding**: repeater-only `set wardriving allow|scoped|block` (default allow, JSON-only `zc.wardriving`) filters public `#wardriving` text/data floods after channel authentication in `onGroupDataRecv`, before flood routing. Scoped mode denies plain and code-0 transport floods; block denies all floods for that key. Other keys, including hash collisions, and direct routing are unaffected. `repeat.all` does not bypass it. One preference byte (alignment-dependent), a 33-byte constant channel, and existing group-decryption stack buffers; no heap or new persistent legacy fields.
 - **Rate limiting**: 4 requests per 120s (discovery), 4 per 180s (anonymous), 4 failed logins per 180s: after the fourth no password is checked, the right one included, until the window ends (`RateLimiter::blocked()`). An empty stored admin password matches no login
 - **Default advert intervals**: `advert.interval` and `flood.advert.interval` both default to `0`, disabling periodic local and flood advertisements. Saved nonzero intervals remain unchanged.
+- **Startup advert**: Repeaters and room servers send self-adverts on request or when a configured advert timer expires.
 - **Node discovery**: answers discovery requests only while forwarding is on. With `advert.interval` and `flood.advert.interval` both `0` the node is hidden and does not answer, as upstream (`isHiddenNode()`); the request still counts against the discovery rate limit
 - **Neighbor tracking**: RSSI/SNR/name/timestamp table (`CONFIG_ZEPHCORE_MAX_NEIGHBOURS`, default 50 slots), with the radio each entry was heard on (always side a outside the forwarder)
 - **Node state**: ACL, regions, transport keys, `FwdFilter`, time sync and neighbours live in a `RepeaterShared` that the role passes in, with the packet manager; the forwarder's two sides share one
 - **Adaptive periodic adverts**: repeater and room server opt in with `set advert.adaptive on` (default off, `zc.adaptive_adv` in `prefs.json` only). Shared `helpers/AdaptiveAdvert.h` selects 2× the configured local/flood interval when no verified non-share advert has been heard for 15 minutes (including startup), or the contention estimate is ≥4; otherwise ½× for 10 minutes after a new identity, then 1×. Congestion takes priority. Decisions occur when timers are scheduled; a new identity can also advance a pending timer, never a due or disabled one. A 16-entry FIFO of full public keys uses 528 bytes per server role on 32-bit targets; an evicted identity counts as new when heard again. Quiet means absence of adverts, not absence of all radio traffic. No new periodic wakeups, packet format changes, or heap allocations; manual adverts and companion/observer behavior remain unchanged. See [ADR 0010](adr/0010-adaptive-advertisements.md).
 - **Temporary radio params**: `tempradio` command applies freq/bw/sf/cr via `LoRaRadio::setRadioOverride()` (does not mutate `_prefs`); auto-revert timer calls `clearRadioOverride()` to fall back to saved prefs
-- **WiFi+MQTT uplink** (ESP32, `CONFIG_ZEPHCORE_REPEATER_UPLINK`): `RepeaterUplink.cpp` reports packets observer-style while still repeating; configured via `set uplink.*` CLI
+- **WiFi+MQTT uplink** (ESP32, `CONFIG_ZEPHCORE_REPEATER_UPLINK`): `RepeaterUplink.cpp` reports packets observer-style while still repeating; configured via `set wifi.ssid`, `set wifi.psk` and `set uplink.enable`, plus the shared `mqttN.*` commands and `get mqtt.presets` over USB. Startup checks the configured collector slots as well as legacy broker settings The enable flag is bit 0 of `ObserverCreds.uplink_flags` (the frozen legacy prefix byte at offset 395), saved as `zc.uplink.flags` in `prefs.json`; a file without the key keeps the value migrated from legacy `obs_creds`.
 
 Forwarding filters (`helpers/ForwardFilter.*`) are shared with companion off-grid
 forwarding and run in each role's `allowPacketForward` hook when
@@ -1249,13 +1261,44 @@ and xiao_esp32c3. Build with `boards/common/kiss_modem.conf`.
 
 ### 6.6 CommonCLI Commands
 
+Repeater/room-server USB CLI replies interoperate with `config.meshcore.io`.
+The browser translates its `{vars, regions?, acl?}` JSON backup into existing CLI
+commands; firmware does not load that file as `prefs.json`. Numeric ADC multiplier
+queries omit diagnostics (`get adc.status` retains them). Obsolete adaptive delay
+getters return unprefixed `Removed -` diagnostics, so the configurator excludes
+them rather than backing up strings as numeric settings. Local region queries
+compare emitted line count with the complete map (including wildcard); an
+incomplete reply returns `Err - ??` and is unsupported by the site's parser.
+Remote whole-line region replies retain their previous behavior.
+
+Reviewed upstream configurator sources on 2026-11-28: `lib/serial-cli.js` blob
+`2db6c54d3504c4b4d74eb680d57a43feeaa1402e`, `src/gui.js` blob
+`1adb6592529eaba92f7209332390105e8256cc94` and `src/config-model.js` blob
+`b7656dee572f4ab30cf9231e59808dc356601c33` in
+[meshcore-dev/config.meshcore.io](https://github.com/meshcore-dev/config.meshcore.io).
+The site uses `ver`, `clock`, `get role/public.key/prv.key`, settings get/set,
+region commands and local `get acl` / `setperm`. Region/default/home syntax,
+ACL permissions/public-key rows, USB echo and `  -> ` framing remain compatible.
+The browser exports shared fields only; ZephCore extensions require their CLI.
+
+Validation: 244 host cases pass, including production CLI branch tests for numeric
+ADC round trips, obsolete-setting omission and incomplete local/remote region
+replies. A host harness ran the deployed site's serial parser and upstream GUI
+export/import functions against production-generated replies and JSON containing
+radio, booleans, owner text, private key, regions and ACL; the round trip passed.
+Isolated XIAO nRF52840 repeater and RAK4631 room/companion builds pass. Compared
+with the same configurations at `96bf92e`, ELF flash grows by 260 bytes for the
+repeater and 148 bytes for the companion, with zero data/BSS delta. Browser-to-USB
+hardware sessions and restore after reboot have not been tested.
+
+
 System: `ver`, `board`, `reboot`, `start dfu`, `start ota`, `erase`
 Config: `set name/freq/radio/tx/flood.max/password/...`, corresponding getters
 System (power): `poweroff`/`shutdown`, `get pwrmgt.support/source/bootreason/bootmv`
 GPS: `gps`, `gps on/off/sync/setloc/advert`, `gps fix/once/period/fix_stats/diag` (upstream's 1.18 GPS CLI, helpers/gps_cli_text.cpp), `gps guard [on|off|accept]`, `gps fence`, `gps ref` (`CONFIG_ZEPHCORE_GPS_GUARD` builds), `get gps`, `set gps duty <sec>`, `get|set advert.loc`
 Sensors: `sensor get/set/list` (upstream's `SensorManager` settings: `gps`)
 Companion extras: `get|set autoshutdown`, `get|set v.contact`, `get|set v.batteryalert`, `help`
-Stats: `stats-core/stats-radio/stats-packets`, `clear stats`, `antenna [<0..7>|probe|reset]`
+Stats: `stats-core/stats-radio/stats-packets`, `clear stats`, `antenna [<0..7>|probe|reset]`, `get|set antenna.stats`
 Time: `clock`, `clock sync`, `time <epoch>`, `set meshtimesync on/off`
 
 Full command reference with constraints and remote-admin restrictions: `CLI_commands.md`.
@@ -1264,6 +1307,7 @@ Full command reference with constraints and remote-admin restrictions: `CLI_comm
 role, compiled optional features and local access. USB text consoles stream the
 complete list from the main thread; app/mesh responses use stateless `help <start>`
 continuations within the caller's reply capacity, including request-tag space.
+The `.help` alias accepts the same optional start index.
 The observer's boot/help banner uses the same list. Help does not change command
 permissions or the companion's remote allowlist. There is no heap allocation or
 larger transport buffer. The companion resumes help output on the existing TX-drained
@@ -1484,6 +1528,9 @@ starts at `CONFIG_ZEPHCORE_LED_DEFAULT_BRIGHTNESS` (100; `sensecap_solar` 10).
   The WebSocket poll patch reports unread receive-buffer bytes as readable in native and offloaded
   polling, so MQTT packets split across WebSocket frames progress after the socket has been drained.
   The uplink and observer builds carry P-256 and P-384 with SHA-256 and SHA-384 for TLS chains.
+  Both configurations disable `MBEDTLS_PSA_P256M_DRIVER_ENABLED`: Bluetooth ECC
+  implies that P-256-only driver, but TF-PSA Crypto rejects partial curve
+  acceleration with PK/X.509 enabled. Both curves use the software implementation.
 - **`adapters/ota/wifi_ota.c`**: WiFi SoftAP + HTTP firmware upload to MCUboot slot1 (ESP32 repeaters, requires `--sysbuild`)
 - **`adapters/ota/ble_ota.c`**: MCUmgr SMP over BLE into MCUboot slot1 (ESP32 companions built with `--sysbuild`, `boards/common/ble_ota.conf`
   auto-included; a board opts out with `ble_ota: false` in `zephcore.yml`). The SMP service is registered only while an OTA

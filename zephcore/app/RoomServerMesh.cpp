@@ -136,7 +136,7 @@ void RoomServerMesh::pushPostToClient(ClientInfo *client, PostInfo &post) {
   if (reply) {
     if (client->out_path_len == OUT_PATH_UNKNOWN) {
       unsigned long delay_millis = 0;
-      sendFloodScoped(default_scope, reply, delay_millis, _prefs.path_hash_mode + 1); // REVISIT
+      sendFloodScoped(default_scope, reply, delay_millis, _prefs.pathHashBytes()); // REVISIT
       client->extra.room.ack_timeout = futureMillis(PUSH_ACK_TIMEOUT_FLOOD);
     } else {
       sendDirect(reply, client->out_path, client->out_path_len);
@@ -768,7 +768,6 @@ RoomServerMesh::RoomServerMesh(mesh::MainBoard& board, mesh::Radio& radio, mesh:
   initNodePrefs(&_prefs);
   strcpy(_prefs.node_name, "Room");
   _prefs.advert_loc_policy = ADVERT_LOC_PREFS;  // advertise prefs coordinates
-  /* path_hash_mode = 1 moved into initNodePrefs() -- see RepeaterMesh. */
   _prefs.disable_fwd = 1;  // a room server is an endpoint, never repeats
   _prefs.gps_interval = CONFIG_ZEPHCORE_REPEATER_GPS_INTERVAL_SEC;  // ZEPHCORE: as the repeater
   _prefs.gps_enabled = 1;      // ZEPHCORE: GPS on for time sync (upstream: 0)
@@ -878,7 +877,7 @@ void RoomServerMesh::sendSelfAdvertisement(int delay_millis, bool flood) {
   mesh::Packet *pkt = createSelfAdvert();
   if (pkt) {
     if (flood) {
-      sendFloodScoped(default_scope, pkt, delay_millis, _prefs.path_hash_mode + 1);
+      sendFloodScoped(default_scope, pkt, delay_millis, _prefs.pathHashBytes());
     } else {
       sendZeroHop(pkt, delay_millis);
     }
@@ -1133,7 +1132,7 @@ void RoomServerMesh::loop() {
 
   if (next_flood_advert && millisHasNowPassed(next_flood_advert)) {
     mesh::Packet* pkt = createSelfAdvert();
-    if (pkt) sendFloodScoped(default_scope, pkt, (uint32_t)0, _prefs.path_hash_mode + 1);
+    if (pkt) sendFloodScoped(default_scope, pkt, (uint32_t)0, _prefs.pathHashBytes());
     updateFloodAdvertTimer();
     updateAdvertTimer();
   } else if (next_local_advert && millisHasNowPassed(next_local_advert)) {

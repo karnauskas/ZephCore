@@ -92,9 +92,8 @@ static const struct gpio_dt_spec led1 = GPIO_DT_SPEC_GET(LED1_NODE, gpios);
 #define CLI_LINE_BUF_SIZE 256
 
 /* Event bits: the shared ones are in mesh_events.h. */
-#define MESH_EVENT_INIT_ADVERT   BIT(MESH_EVENT_ROLE_BASE)      /* Deferred boot advert — send on main thread */
 #define MESH_EVENT_WAKE          BIT(MESH_EVENT_ROLE_BASE + 1)  /* Off-main state set; run loop() promptly */
-#define MESH_EVENT_ALL           (MESH_EVENT_LORA_RX | MESH_EVENT_LORA_TX_DONE | MESH_EVENT_CLI_RX | MESH_EVENT_MAINTENANCE | MESH_EVENT_GPS_ACTION | MESH_EVENT_TX_DRAIN | MESH_EVENT_INIT_ADVERT | MESH_EVENT_WAKE)
+#define MESH_EVENT_ALL           (MESH_EVENT_LORA_RX | MESH_EVENT_LORA_TX_DONE | MESH_EVENT_CLI_RX | MESH_EVENT_MAINTENANCE | MESH_EVENT_GPS_ACTION | MESH_EVENT_TX_DRAIN | MESH_EVENT_WAKE)
 
 /* Maintenance is deadline-driven: after every pass a one-shot is armed for the
  * mesh's soonest deadline. MAINTENANCE_BACKSTOP_MS caps the wait,
@@ -134,14 +133,12 @@ static atomic_t cli_rx_paused;
 /* Work items for event-driven processing */
 static void maintenance_timer_fn(struct k_timer *timer);
 static void tx_drain_work_fn(struct k_work *work);
-static void initial_advert_work_fn(struct k_work *work);
 K_WORK_DELAYABLE_DEFINE(tx_drain_work, tx_drain_work_fn);
 #if IS_ENABLED(CONFIG_ZEPHCORE_ROLE_FORWARDER)
 /* The forwarder's second radio has its own send queue, so its own drain wake:
  * one shared delayable would let one side's reschedule push back the other's. */
 K_WORK_DELAYABLE_DEFINE(tx_drain_work_b, tx_drain_work_fn);
 #endif
-K_WORK_DELAYABLE_DEFINE(initial_advert_work, initial_advert_work_fn);
 
 /* One-shot maintenance wake, re-armed after every loop pass (see
  * arm_maintenance_wake).  Not periodic — the period is the deadline. */
@@ -307,7 +304,7 @@ static void process_cli_commands(void)
 	while (server_role && k_msgq_get(&cli_cmd_queue, &c, K_NO_WAIT) == 0) {
 		cli_reply_buf[0] = '\0';
 		cli_print("\r\n");
-		if (!strcmp(c.buf, "help") || !strcmp(c.buf, "?")) {
+		if (CliHelp::isBareCommand(c.buf)) {
 			for (size_t i = 0; const char *text = CliHelp::line(CliHelp::context(), i); ++i) {
 				cli_print(text);
 				cli_print("\r\n");
@@ -390,16 +387,6 @@ static void tx_drain_work_fn(struct k_work *work)
 {
 	ARG_UNUSED(work);
 	k_event_post(&mesh_events, MESH_EVENT_TX_DRAIN);
-}
-
-/* Deferred initial advertisement — gives GPS time to get a fix at boot.
- * Runs on sysworkq (the 10 s delay timer), so it must NOT send the advert
- * here: sendSelfAdvertisement() mutates the packet pool / dispatcher shared
- * with loop().  Post an event and let the main thread send it. */
-static void initial_advert_work_fn(struct k_work *work)
-{
-	ARG_UNUSED(work);
-	k_event_post(&mesh_events, MESH_EVENT_INIT_ADVERT);
 }
 
 /* user_data is the side's drain work (tx_drain_work, tx_drain_work_b). */
@@ -594,17 +581,6 @@ static void server_event_loop(void)
 		}
 
 #ifdef ZEPHCORE_LORA
-
-		/* Deferred boot advert — sent on the main thread (see
-		 * initial_advert_work_fn); loop() below drains the queued packet. */
-		if (server_role && (events & MESH_EVENT_INIT_ADVERT)) {
-			LOG_INF("Sending deferred initial advertisement");
-			server_role->callbacks->sendSelfAdvertisement(500, false);
-			if (server_role->callbacks_b) {
-				server_role->callbacks_b->sendSelfAdvertisement(500, false);
-			}
-		}
-
 		/* Packet processing — only on radio/CLI/TX events */
 		if (server_role &&
 		    (events & (MESH_EVENT_LORA_RX | MESH_EVENT_LORA_TX_DONE |
@@ -885,10 +861,6 @@ int server_main(const ServerRole &role)
 	ui_set_battery(zephyr_board.getBattMilliVolts(), zephyr_board.getBattPercent());
 	ui_set_gps_available(gps_is_available());
 
-	/* Defer initial advertisement by 10s — gives GPS time for a quick fix.
-	 * Advert payload (including coords) is built when the work fires. */
-	LOG_INF("Initial advertisement scheduled in 10s");
-	k_work_schedule(&initial_advert_work, K_SECONDS(10));
 #endif
 
 	/* USB CDC was initialized earlier (right after clearBootloaderMagic).

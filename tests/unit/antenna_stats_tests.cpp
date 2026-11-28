@@ -157,7 +157,10 @@ TEST(antenna_remote, "UNIT-ANTENNA-005", "Remote antenna commands pass the compa
 	for (const char *command : { "antenna", "antenna 0", "antenna probe", "antenna reset" }) {
 		CHECK(isRemoteCompanionCommand(command));
 	}
-	for (const char *command : { "antennas", "antenna.reset", "start ota", "erase", "get prv.key" }) {
+	for (const char *command : { "get antenna.stats", "set antenna.stats on", "set antenna.stats off" }) {
+		CHECK(isRemoteCompanionCommand(command));
+	}
+	for (const char *command : { "antennas", "antenna.reset", "start ota", "erase", "get prv.key", "set antenna.statsx on" }) {
 		CHECK(!isRemoteCompanionCommand(command));
 	}
 	Fixture f;
@@ -176,7 +179,6 @@ TEST(antenna_remote, "UNIT-ANTENNA-005", "Remote antenna commands pass the compa
 
 TEST(antenna_quality, "UNIT-ANTENNA-006", "Antenna labels classify means on the ping scale and keep mesh readings complete") {
 	const struct { int rssi, snr; const char *rssi_label, *snr_label; } levels[] = {
-		{ -70, 40, "excellent", "excellent" },
 		{ -71, 39, "good", "good" },
 		{ -100, 0, "good", "good" },
 		{ -101, -1, "fair", "fair" },
@@ -209,4 +211,38 @@ TEST(antenna_quality, "UNIT-ANTENNA-006", "Antenna labels classify means on the 
 	f.stats.advert(f.packet, f.key, -101, 100);
 	CHECK(f.text().find("RSSI=-101/-100.50/-100(fair)") != std::string::npos);
 	CHECK(f.text().find("(fair) TX=0") != std::string::npos);
+}
+
+TEST(antenna_excellent, "UNIT-ANTENNA-007", "Antenna never stores a new peer heard at excellent signal and keeps samples of stored peers") {
+	Fixture f;
+	f.stats.advert(f.packet, f.key, -70, 0);
+	CHECK(f.text().find("0 stored") != std::string::npos);
+	f.packet._snr = 40;
+	f.stats.advert(f.packet, f.key, -120, 0);
+	CHECK(f.text().find("0 stored") != std::string::npos);
+	f.response();
+	f.stats.startProbe(42, 0);
+	f.packet._snr = -1;
+	f.stats.discovery(f.packet, -70, 100);
+	CHECK(f.text().find("0 stored") != std::string::npos);
+	f.packet._snr = 40;
+	f.stats.discovery(f.packet, -120, 100);
+	CHECK(f.text().find("0 stored") != std::string::npos);
+	f.packet._snr = 39;
+	f.stats.discovery(f.packet, -71, 100);
+	CHECK(f.text().find("RX=1 RSSI=-71/-71.00/-71(good) SNR=9.75/9.75/9.75(good) TX=1") != std::string::npos);
+	f.packet.header = ROUTE_TYPE_FLOOD | (PAYLOAD_TYPE_ADVERT << PH_TYPE_SHIFT);
+	f.packet._snr = 60;
+	f.stats.advert(f.packet, f.key, -40, 200);
+	CHECK(f.text().find("RX=2 RSSI=-71/-55.50/-40") != std::string::npos);
+
+	Fixture full;
+	for (unsigned i = 0; i < 8; ++i) {
+		full.key[31] = i;
+		full.stats.advert(full.packet, full.key, -100, i);
+	}
+	full.key[31] = 8;
+	full.stats.advert(full.packet, full.key, -50, 10);
+	CHECK(full.text().find("00 age=") != std::string::npos);
+	CHECK(full.text(7).find("07 age=") != std::string::npos);
 }

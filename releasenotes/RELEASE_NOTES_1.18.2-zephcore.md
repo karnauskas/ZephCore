@@ -8,6 +8,35 @@ longer repeated.
 
 ---
 
+New devices now start at 10 dBm TX power instead of 22 dBm, unless the board
+sets its own default. Devices that already saved a TX power keep it;
+`set tx default` now selects 10 dBm.
+
+Repeater uplink USB help now lists MQTT presets and collector settings.
+`set uplink.enable on` now survives the reboot it asks for; before, it was
+never saved and the uplink came back disabled. Repeater uplinks also answer
+`get wifi.status`.
+A repeater can start its uplink using a preset endpoint after reboot.
+The uplink also accepts `set wifi.ssid` and `set wifi.psk`.
+
+Repeaters and room servers no longer send a LoRa advert at startup.
+
+Path hash mode `0` now selects mode `1` (two bytes per hop). This also applies
+to factory defaults and older saved settings.
+
+Give a pingbot a nickname with `set pingbot.nick @foo` and call it with
+`!ping @foo` in `#test`. Unnamed bots answer bare `!ping`. The nickname also
+applies to `!sping`: a named bot answers only `!sping @foo`.
+
+MeshCore web-configurator backups now receive a plain numeric `adc.multiplier`;
+voltage details move to `get adc.status`. Adaptive delay diagnostics are omitted
+from exports, and incomplete region replies disable the GUI region editor instead
+of exposing a partial tree. Repeater/room-server import and export use the site's
+JSON file and existing USB CLI; internal `prefs.json` remains separate.
+
+Observer and repeater-uplink TLS builds disable the P-256-only PSA driver to
+avoid the partial ECC acceleration build error while retaining P-384 support.
+
 New and reset preferences default both `advert.interval` and
 `flood.advert.interval` to `0`. Existing saved intervals are preserved. With both
 at zero, repeaters are hidden from node discovery.
@@ -21,7 +50,7 @@ for observers and repeater uplinks, matching text version responses.
 Observer and repeater uplink time sync now defaults to `lt.pool.ntp.org`.
 The server can be overridden with the `CONFIG_ZEPHCORE_NTP_SERVER` build setting.
 
-`help` and `?` now describe the commands available for the running role. USB
+`help`, `.help` and `?` now describe the commands available for the running role. USB
 prints the full list; app and mesh replies include `help <start>` continuations.
 
 The XIAO ESP32-S3 + WIO-SX1262 now reports `Xiao S3 WIO` as its hardware
@@ -103,6 +132,11 @@ readings, with quality words describing each mean on the same scale as ping
 replies. Remote replies use four-byte key prefixes and omit age to fit the labels.
 Probe replies also report how the neighbour heard your transmission
 (SNR only). Statistics live in RAM and clear on reboot; probes run only on request.
+
+Collection is off by default to save power: enable it with
+`set antenna.stats on` (saved; `get antenna.stats` shows the state). Neighbours
+first heard at excellent signal (RSSI -70 dBm or better, or SNR 10 dB or better)
+are not added, leaving the eight slots for the distant nodes you are measuring.
 
 ## Runtime TX-power changes
 

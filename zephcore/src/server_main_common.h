@@ -25,7 +25,7 @@ struct ServerRole {
 	const char *name_prefix;           /* default node name is "<prefix>-<device id>" */
 #ifdef ZEPHCORE_LORA
 	mesh::Mesh *mesh;
-	CommonCLICallbacks *callbacks;     /* savePrefs(), sendSelfAdvertisement() */
+	CommonCLICallbacks *callbacks;     /* savePrefs() */
 	NodePrefs *prefs;
 	void (*begin)(RepeaterDataStore *store);
 	void (*loop)(void);

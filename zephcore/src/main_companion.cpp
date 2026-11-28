@@ -846,7 +846,7 @@ static void companion_cli_help_pump()
  * ("\r\n  -> <reply>\r\n") so web serial consoles render it the same. */
 static void companion_cli_run(const char *line)
 {
-	if (!strcmp(line, "help") || !strcmp(line, "?")) {
+	if (CliHelp::isBareCommand(line)) {
 		zephcore_usb_companion_write_text("\r\n", 2);
 		companion_help.start();
 		companion_cli_help_pump();

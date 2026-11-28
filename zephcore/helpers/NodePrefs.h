@@ -112,6 +112,8 @@ static inline bool zcRadioBwValid(float khz)
  * ConfigureSideDetectors limit of 3. */
 #define EXTRA_SF_MAX    3
 
+constexpr uint8_t effectivePathHashMode(uint8_t mode) { return mode == 2 ? 2 : 1; }
+
 struct ObserverCreds;
 struct NodePrefs {
 	ObserverCreds *uplink_creds; // Runtime binding for JSON-only network settings.
@@ -185,7 +187,9 @@ struct NodePrefs {
 	uint8_t _reserved_apc_enabled;
 	uint8_t _reserved_apc_margin;
 	uint8_t pingbot;                // JSON-only, public #test responder, default off
+	char pingbot_nick[18];          // JSON-only, optional @nickname
 	uint8_t spingbot;               // JSON-only, reverse-path #test responder, default off
+	uint8_t antenna_stats;          // JSON-only, antenna measurement collection, default off
 	uint8_t adaptive_power;         // JSON-only power budget, default off
 	uint8_t immune, winter, winter_auto; // JSON-only observation controls, default off
 	uint8_t wardriving;             // JSON-only: 0 allow, 1 block unscoped, 2 block all floods
@@ -248,7 +252,9 @@ struct NodePrefs {
 	/* MHz the device toggle left when it turned off-grid mode on, 0 = none.
 	 * Only meaningful while off-grid mode is on (helpers/OffgridPolicy.h). */
 	float offgrid_home_freq;
-	uint8_t path_hash_mode;         // path mode 0-2
+	uint8_t path_hash_mode;         // 0 defaults to mode 1
+	uint8_t pathHashMode() const { return effectivePathHashMode(path_hash_mode); }
+	uint8_t pathHashBytes() const { return pathHashMode() + 1; }
 	uint8_t autoadd_max_hops;       // 0 = no limit, N = up to N-1 hops
 	uint8_t loop_detect;            // LOOP_DETECT_{OFF,MINIMAL,MODERATE,STRICT}
 	char default_scope_name[31];    // companion: default flood scope region name ("" = null)
@@ -405,7 +411,9 @@ static inline void sanitizeNodePrefs(NodePrefs* p) {
 	p->leds_hb_mode        = saneEnum(p->leds_hb_mode, LEDS_HB_MAX);
 	p->led_brightness      = clampPref<uint8_t>(p->led_brightness, 0, 100);
 	p->pingbot = saneBool<uint8_t>(p->pingbot, 0);
+	p->pingbot_nick[sizeof(p->pingbot_nick) - 1] = '\0';
 	p->spingbot = saneBool<uint8_t>(p->spingbot, 0);
+	p->antenna_stats = saneBool<uint8_t>(p->antenna_stats, 0);
 #if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
 	if (!packetFilterValid(p->packet_filter)) packetFilterDefaults(p->packet_filter);
 #endif
@@ -446,11 +454,7 @@ static inline void sanitizeNodePrefs(NodePrefs* p) {
 	if (p->advert_loc_policy   > ADVERT_LOC_PREFS)     p->advert_loc_policy   = ADVERT_LOC_NONE;
 
 	if (p->loop_detect    > LOOP_DETECT_STRICT) p->loop_detect    = LOOP_DETECT_MINIMAL;
-	/* Fallback must be the initNodePrefs() default (1 = 2-byte hashes). It was
-	 * 0, so a corrupt byte silently dropped the node to 1-byte path hashes --
-	 * a value no role defaults to, and one the CLI would not report as the
-	 * default either. */
-	if (p->path_hash_mode > 2)                  p->path_hash_mode = 1;
+	p->path_hash_mode = p->pathHashMode();
 	p->autoadd_max_hops    = clampPref<uint8_t>(p->autoadd_max_hops, 0, 64);
 	p->flood_max           = clampPref<uint8_t>(p->flood_max, 0, 64);
 	p->flood_max_unscoped  = clampPref<uint8_t>(p->flood_max_unscoped, 0, 64);
@@ -529,7 +533,7 @@ static inline void initNodePrefs(NodePrefs* prefs) {
 	/* 2-byte path hashes (mode + 1 = hash size) for everything this node
 	 * originates. ZephCore's default for every role; upstream ships 0. Only
 	 * affects a factory-fresh node. */
-	prefs->path_hash_mode = 1;       // 2-byte path hashes
+	prefs->path_hash_mode = 0;       // use effective mode 1 (2-byte hashes)
 	prefs->interference_threshold = 0;
 	prefs->leds_disabled = 0;         // LEDs on
 	prefs->leds_radio_mode = LEDS_RADIO_TX;  // activity LED on transmit, as before

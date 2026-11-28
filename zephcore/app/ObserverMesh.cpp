@@ -379,7 +379,7 @@ bool ObserverMesh::handleCLI(const char *command, char *reply, int reply_size)
 	reply[0] = '\0';
 
 	/* ---- help ---- */
-	if (strcmp(command, "help") == 0 || strcmp(command, "?") == 0 || command[0] == '\0') {
+	if (CliHelp::isBareCommand(command) || command[0] == '\0') {
 		return true;  /* caller prints the banner */
 	}
 	if (CliHelp::command(command, CliHelp::context(), reply, reply_size)) return false;

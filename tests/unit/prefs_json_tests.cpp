@@ -487,6 +487,46 @@ TEST(spingbot_prefs, "UNIT-PINGBOT-008", "Same-path ping defaults off persists i
 	}
 }
 
+TEST(pingbot_nickname_prefs, "UNIT-PINGBOT-010", "Pingbot nickname persists in JSON and defaults to empty for old preferences") {
+	for (bool server : {false, true}) {
+		NodePrefs p = defaults(), loaded = defaults();
+		CHECK(!p.pingbot_nick[0]);
+		uint8_t before[SERVER_PREFS_SIZE], after[SERVER_PREFS_SIZE];
+		size_t n = server ? serverPrefsEncode(p, before, sizeof(before)) : companionPrefsEncode(p, before, sizeof(before));
+		strcpy(p.pingbot_nick, "@abcdefghijklmnop");
+		size_t m = server ? serverPrefsEncode(p, after, sizeof(after)) : companionPrefsEncode(p, after, sizeof(after));
+		CHECK(n == m && !memcmp(before, after, n));
+		MemStream out;
+		CHECK(server ? serverPrefsToJson(p, out) : companionPrefsToJson(p, out));
+		CHECK(server ? serverPrefsFromJson(loaded, out) : companionPrefsFromJson(loaded, out));
+		CHECK(!strcmp(loaded.pingbot_nick, p.pingbot_nick));
+		loaded = defaults();
+		MemStream older("{}");
+		CHECK(server ? serverPrefsFromJson(loaded, older) : companionPrefsFromJson(loaded, older));
+		CHECK(!loaded.pingbot_nick[0]);
+	}
+}
+
+TEST(antenna_stats_prefs, "UNIT-ANTENNA-008", "Antenna collection defaults off and persists in both JSON roles without changing legacy bytes") {
+	for (bool server : {false, true}) {
+		NodePrefs p = defaults(), loaded = defaults();
+		CHECK(!p.antenna_stats);
+		uint8_t before[SERVER_PREFS_SIZE], after[SERVER_PREFS_SIZE];
+		size_t n = server ? serverPrefsEncode(p, before, sizeof(before)) : companionPrefsEncode(p, before, sizeof(before));
+		p.antenna_stats = 1;
+		size_t m = server ? serverPrefsEncode(p, after, sizeof(after)) : companionPrefsEncode(p, after, sizeof(after));
+		CHECK(n == m && !memcmp(before, after, n));
+		MemStream out;
+		CHECK(server ? serverPrefsToJson(p, out) : companionPrefsToJson(p, out));
+		CHECK(server ? serverPrefsFromJson(loaded, out) : companionPrefsFromJson(loaded, out));
+		CHECK(loaded.antenna_stats == 1);
+		loaded = defaults();
+		MemStream older("{}");
+		CHECK(server ? serverPrefsFromJson(loaded, older) : companionPrefsFromJson(loaded, older));
+		CHECK(!loaded.antenna_stats);
+	}
+}
+
 TEST(pjson_six_slots, "UNIT-PJSON-023", "Sixth MQTT slot persists across smaller active budgets and old five-slot preferences") {
 	ObserverCreds creds{}; observer_creds_init(&creds); creds.mqtt_configured = 1;
 	NodePrefs p = defaults(); p.uplink_creds = &creds;
@@ -507,4 +547,25 @@ TEST(pjson_six_slots, "UNIT-PJSON-023", "Sixth MQTT slot persists across smaller
 	CHECK(!strcmp(loaded.slots[0].preset,"analyzer-eu"));
 	CHECK(!strcmp(loaded.slots[4].preset,"atvirastinklas"));
 	CHECK(!strcmp(loaded.slots[5].preset,"none") && loaded.slots[5].filter == UINT16_MAX);
+}
+
+TEST(pjson_uplink_enable, "UNIT-PJSON-024", "Repeater uplink enable persists in prefs.json and old files keep the legacy migrated value") {
+	CHECK(OBSERVER_LEGACY_CREDS_SIZE == 404);
+	CHECK(offsetof(ObserverCreds, uplink_flags) == 395);
+	ObserverCreds creds{}; observer_creds_init(&creds);
+	creds.uplink_flags = 1;
+	NodePrefs p = defaults(); p.uplink_creds = &creds;
+	MemStream out; CHECK(serverPrefsToJson(p, out));
+	ObserverCreds loaded{}; observer_creds_init(&loaded);
+	NodePrefs q = defaults(); q.uplink_creds = &loaded;
+	CHECK(serverPrefsFromJson(q, out));
+	CHECK(loaded.uplink_flags == 1);
+	creds.uplink_flags = 0;
+	MemStream off; CHECK(serverPrefsToJson(p, off));
+	CHECK(serverPrefsFromJson(q, off));
+	CHECK(loaded.uplink_flags == 0);
+	loaded.uplink_flags = 1;
+	MemStream old("{zc:{uplink:{configured:1}}}");
+	CHECK(serverPrefsFromJson(q, old));
+	CHECK(loaded.uplink_flags == 1);
 }

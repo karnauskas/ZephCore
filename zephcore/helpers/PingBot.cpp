@@ -26,7 +26,7 @@ int pingbotSearch(bool enabled, const uint8_t *hash, mesh::GroupChannel *channel
 
 size_t pingbotReply(bool enabled, const mesh::GroupChannel& channel, const mesh::Packet& packet,
 	const uint8_t *data, size_t len, int rssi, const char *name, uint32_t timestamp,
-	uint8_t payload[PINGBOT_PAYLOAD_SIZE], bool same_path)
+	uint8_t payload[PINGBOT_PAYLOAD_SIZE], bool same_path, const char *nickname)
 {
 	if (!enabled || packet.getPayloadType() != PAYLOAD_TYPE_GRP_TXT || !packet.isRouteFlood() ||
 	    memcmp(channel.secret, pingbotChannel().secret, sizeof(channel.secret)) != 0 ||
@@ -47,7 +47,14 @@ size_t pingbotReply(bool enabled, const mesh::GroupChannel& channel, const mesh:
 		}
 	}
 	const size_t command_len = same_path ? 6 : 5;
-	if (text_len != command_len || memcmp(text, same_path ? "!sping" : "!ping", command_len) != 0) return 0;
+	if (text_len < command_len || memcmp(text, same_path ? "!sping" : "!ping", command_len) != 0) return 0;
+	if (*nickname) {
+		size_t nickname_len = strlen(nickname);
+		if (text_len != command_len + 1 + nickname_len || text[command_len] != ' ' ||
+		    memcmp(text + command_len + 1, nickname, nickname_len) != 0) return 0;
+	} else if (text_len != command_len) {
+		return 0;
+	}
 
 	memcpy(payload, &timestamp, 4);
 	payload[4] = 0;

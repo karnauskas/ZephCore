@@ -171,12 +171,12 @@ mesh::OffgridResult CompanionMesh::setOffgridMode(bool on)
 void CompanionMesh::sendFloodScoped(const TransportKey &scope, mesh::Packet *pkt, uint32_t delay_millis)
 {
 	if (scope.isNull()) {
-		sendFlood(pkt, delay_millis, prefs.path_hash_mode + 1);
+		sendFlood(pkt, delay_millis, prefs.pathHashBytes());
 	} else {
 		uint16_t codes[2];
 		codes[0] = scope.calcTransportCode(pkt);
 		codes[1] = 0;
-		sendFlood(pkt, codes, delay_millis, prefs.path_hash_mode + 1);
+		sendFlood(pkt, codes, delay_millis, prefs.pathHashBytes());
 	}
 }
 
@@ -766,7 +766,7 @@ void CompanionMesh::onAdvertRecv(mesh::Packet *packet, const mesh::Identity &id,
 		_advert_prev.gps_lon = c->gps_lon;
 		memcpy(_advert_prev.name, c->name, sizeof(_advert_prev.name));
 	}
-	antenna_stats.advert(*packet, id.pub_key, (int)_radio->getLastRSSI(), k_uptime_get_32());
+	if (prefs.antenna_stats) antenna_stats.advert(*packet, id.pub_key, (int)_radio->getLastRSSI(), k_uptime_get_32());
 	BaseChatMesh::onAdvertRecv(packet, id, timestamp, app_data, app_data_len);
 	_advert_prev.known = false;
 }
@@ -1070,6 +1070,7 @@ static bool isRemoteCompanionCommand(const char *cmd)
 		"filter",
 		"get radio.rxps", "powersaving", "powersaving on", "powersaving off",
 		"get gps", "get gps duty", "get rxduty",
+		"get antenna.stats",
 	};
 	static const char *const prefix[] = {
 		"set radio ", "set af ", "set dutycycle ", "set int.thresh ", "set cad ",
@@ -1084,6 +1085,7 @@ static bool isRemoteCompanionCommand(const char *cmd)
 		"antenna ",
 		"filter ",
 		"set radio.rxps ", "set gps duty ", "set rxduty ",
+		"set antenna.stats ",
 	};
 	for (const char *e : exact) {
 		if (strcmp(cmd, e) == 0) return true;
@@ -1576,7 +1578,7 @@ void CompanionMesh::onTraceRecv(mesh::Packet *packet, uint32_t tag, uint32_t aut
 /* Control data response - for repeater discovery, etc */
 void CompanionMesh::onControlDataRecv(mesh::Packet *packet)
 {
-	antenna_stats.discovery(*packet, (int)_radio->getLastRSSI(), k_uptime_get_32());
+	if (prefs.antenna_stats) antenna_stats.discovery(*packet, (int)_radio->getLastRSSI(), k_uptime_get_32());
 	LOG_DBG("onControlDataRecv: payload_len=%d path_len=%d", packet->payload_len, packet->path_len);
 
 	// Buffer: [PUSH_CODE_CONTROL_DATA][snr*4][rssi][path_len][payload...]
@@ -1894,7 +1896,7 @@ bool CompanionMesh::handleCmdDeviceQuery(const uint8_t *data, size_t len)
 		memcpy(&rsp[20], model, 40);
 		memcpy(&rsp[60], version, 20);
 		rsp[80] = mesh::offgridActive(prefs) ? 1 : 0;  // v9+: offgrid mode state
-		rsp[81] = prefs.path_hash_mode;  // v10+: path hash mode
+		rsp[81] = prefs.pathHashMode();  // v10+: path hash mode
 		writeFrame(rsp, sizeof(rsp));
 		return true;
 	}
@@ -2660,7 +2662,7 @@ bool CompanionMesh::handleCmdSetPathHashMode(const uint8_t *data, size_t len)
 		if (data[2] >= 3) {
 			writeErrFrame(ERR_ILLEGAL_ARG);
 		} else {
-			prefs.path_hash_mode = data[2];
+			prefs.path_hash_mode = effectivePathHashMode(data[2]);
 			_store->savePrefs(prefs);
 			writeOKFrame();
 		}
@@ -3552,11 +3554,13 @@ void CompanionMesh::onGroupDataRecv(mesh::Packet *packet, uint8_t type, const me
 	if (type == PAYLOAD_TYPE_GRP_TXT) {
 		uint8_t payload[PINGBOT_PAYLOAD_SIZE];
 		size_t size = pingbotReply(prefs.pingbot, channel, *packet, data, len,
-			(int)_radio->getLastRSSI(), prefs.node_name, getRTCClock()->getCurrentTime(), payload);
+			(int)_radio->getLastRSSI(), prefs.node_name, getRTCClock()->getCurrentTime(),
+			payload, false, prefs.pingbot_nick);
 		bool same_path = false;
 		if (!size) {
 			size = pingbotReply(prefs.spingbot, channel, *packet, data, len,
-				(int)_radio->getLastRSSI(), prefs.node_name, getRTCClock()->getCurrentTime(), payload, true);
+				(int)_radio->getLastRSSI(), prefs.node_name, getRTCClock()->getCurrentTime(), payload, true,
+				prefs.pingbot_nick);
 			same_path = size != 0;
 		}
 		if (size) {

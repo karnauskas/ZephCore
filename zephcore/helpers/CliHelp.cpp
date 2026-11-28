@@ -11,7 +11,7 @@ constexpr uint8_t Servers = Repeater | Room;
 constexpr uint8_t Forwarders = Companion | Repeater;
 struct Entry { uint8_t roles, feature; bool local; const char *text; };
 const Entry entries[] = {
-	{All, 0, false, "help / ? [start] - List commands; continue at the returned index"},
+	{All, 0, false, "help / .help / ? [start] - List commands; continue at the returned index"},
 	{All, 0, false, "reboot - Restart the device"},
 	{All, 0, true, "erase - Erase settings and restart"},
 	{All, 0, false, "get role - Device role"},
@@ -74,7 +74,7 @@ const Entry entries[] = {
 	{Common, 0, false, "get|set rxdelay <factor> - Legacy RX delay; now adaptive"},
 	{Common, 0, false, "get|set txdelay <factor> - Legacy flood delay; now adaptive"},
 	{Common, 0, false, "get|set direct.txdelay <factor> - Legacy direct delay; now adaptive"},
-	{Common, 0, false, "get|set path.hash.mode <0|1|2> - Path hash width"},
+	{Common, 0, false, "get|set path.hash.mode <0|1|2> - Path hash mode (0 uses 1)"},
 	{Common, 0, false, "get|set tx <dBm> - Transmit power"},
 	{Common, 0, false, "get|set leds <on|off> - Master LED switch"},
 	{Common, 0, false, "get|set leds.radio <mode> - Radio LED mode"},
@@ -91,6 +91,7 @@ const Entry entries[] = {
 	{Common, 0, false, "get|set owner.info <text> - Owner information"},
 	{Common, 0, false, "get|set loop.detect <mode> - Loop detection policy"},
 	{Common, 0, false, "get|set adc.multiplier <factor> - Battery ADC calibration"},
+	{Common, 0, false, "get adc.status - ADC voltage and calibration diagnostics"},
 	{Common, 0, false, "get|set rxduty <on|off> - Legacy RX duty cycling"},
 	{Common, 0, false, "get|set display.rotate <0..3> - Display orientation"},
 	{Common, 0, false, "get|set input.rotate <0..3> - Input orientation"},
@@ -140,10 +141,12 @@ const Entry entries[] = {
 	{Repeater, 0, false, "get|set repeat.all <on|off> - Repeat all scopes"},
 	{Room, 0, false, "room.post <text> - Post a room message"},
 	{Room, 0, false, "get|set allow.read.only <on|off> - Read-only guest access"},
+	{Forwarders, 0, false, "get|set antenna.stats <on|off> - Collect antenna statistics"},
 	{Forwarders, 0, false, "antenna [index] - Reception and peer signal statistics"},
 	{Forwarders, 0, false, "antenna reset - Reset antenna statistics"},
 	{Forwarders, 0, false, "antenna probe - Probe direct neighbours"},
 	{Forwarders, 0, false, "get|set pingbot <on|off> - Channel ping replies"},
+	{Forwarders, 0, false, "get|set pingbot.nick <@name|off> - Target !ping/!sping by nickname"},
 	{Forwarders, 0, false, "get|set spingbot <on|off> - Reply along the received ping path"},
 #if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
 	{Forwarders, Filtering, false, "filter - Show forwarding filters"},
@@ -220,21 +223,33 @@ const Entry entries[] = {
 	{Observer, 0, false, "get mqtt.user - Identity-derived MQTT username"},
 	{Observer, 0, false, "get|set mqtt.iata <code> - MQTT location code"},
 	{Observer, 0, false, "get mqtt.capacity / mqtt.slots - Supported active collector count"},
+	{Repeater, Uplink, true, "get mqtt.capacity / mqtt.slots - Supported active collector count"},
 	{Observer, 0, false, "get mqtt.presets [start] - List broker presets"},
+	{Repeater, Uplink, true, "get mqtt.presets [start] - List broker presets"},
 	{Observer, 0, false, "get mqttN.diag / mqttN.status - Per-collector diagnostics"},
 	{Observer, 0, false, "get|set mqttN.preset <name> - Collector preset, custom or none"},
+	{Repeater, Uplink, true, "get|set mqttN.preset <name> - Collector preset, custom or none"},
 	{Observer, 0, false, "get|set mqttN.server <URL> - Custom collector endpoint"},
+	{Repeater, Uplink, true, "get|set mqttN.server <URL> - Custom collector endpoint"},
 	{Observer, 0, false, "get|set mqttN.port <port> - Custom collector port"},
+	{Repeater, Uplink, true, "get|set mqttN.port <port> - Custom collector port"},
 	{Observer, 0, false, "get|set mqttN.username <text> - Collector login username"},
+	{Repeater, Uplink, true, "get|set mqttN.username <text> - Collector login username"},
 	{Observer, 0, false, "get|set mqttN.password <text> - Collector login password"},
+	{Repeater, Uplink, true, "get|set mqttN.password <text> - Collector login password"},
 	{Observer, 0, false, "get|set mqttN.token <text> - Collector authentication token"},
+	{Repeater, Uplink, true, "get|set mqttN.token <text> - Collector authentication token"},
 	{Observer, 0, false, "get|set mqttN.topic <template> - Collector topic template"},
+	{Repeater, Uplink, true, "get|set mqttN.topic <template> - Collector topic template"},
 	{Observer, 0, false, "get|set mqttN.audience <host> - JWT authentication audience"},
+	{Repeater, Uplink, true, "get|set mqttN.audience <host> - JWT authentication audience"},
 	{Observer, 0, false, "get|set mqttN.filter <list> - Published packet types; N starts at 1"},
+	{Repeater, Uplink, true, "get|set mqttN.filter <list> - Published packet types; N starts at 1"},
 	{Repeater, Uplink, false, "get|set uplink.enable <on|off> - Repeater WiFi uplink"},
 	{Repeater, Uplink, false, "get uplink.status - Uplink state and pending reboot"},
-	{Repeater, Uplink, false, "get|set uplink.wifi.ssid <name> - Uplink network"},
-	{Repeater, Uplink, false, "set uplink.wifi.psk <password> - Uplink WiFi password"},
+	{Repeater, Uplink, false, "get wifi.status - WiFi connection status"},
+	{Repeater, Uplink, false, "get|set wifi.ssid / uplink.wifi.ssid <name> - Uplink network"},
+	{Repeater, Uplink, false, "set wifi.psk / uplink.wifi.psk <password> - Uplink WiFi password"},
 	{Repeater, Uplink, false, "get|set uplink.mqtt.host <host> - Legacy primary endpoint"},
 	{Repeater, Uplink, false, "get|set uplink.mqtt.port <port> - Legacy primary port"},
 	{Repeater, Uplink, false, "get|set uplink.mqtt.tls <0|1> - Legacy primary TLS"},
@@ -254,10 +269,16 @@ const char *line(Context context, size_t index)
 	return nullptr;
 }
 
+bool isBareCommand(const char *command)
+{
+	return !strcmp(command, "help") || !strcmp(command, ".help") || !strcmp(command, "?");
+}
+
 bool command(const char *command, Context context, char *reply, size_t size)
 {
 	const char *arg;
 	if (!strncmp(command, "help", 4) && (!command[4] || command[4] == ' ')) arg = command + 4;
+	else if (!strncmp(command, ".help", 5) && (!command[5] || command[5] == ' ')) arg = command + 5;
 	else if (command[0] == '?' && (!command[1] || command[1] == ' ')) arg = command + 1;
 	else return false;
 	while (*arg == ' ') ++arg;

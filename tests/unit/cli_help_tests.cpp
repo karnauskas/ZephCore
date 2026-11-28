@@ -30,7 +30,7 @@ TEST(cli_help_roles, "UNIT-CLIHELP-001", "Help selects role commands features an
 		CHECK(contains(c, "filter status") == forwarder);
 	}
 	for (auto c : {companion, repeater, room, observer}) {
-		CHECK(contains(c, "help / ?"));
+		CHECK(contains(c, "help / .help / ?"));
 		CHECK(contains(c, "get|set name"));
 		CHECK(contains(c, "radio.rxps"));
 		CHECK(!contains(c, "NTP")); // Build setting, not a CLI command.
@@ -52,9 +52,13 @@ TEST(cli_help_roles, "UNIT-CLIHELP-001", "Help selects role commands features an
 	CHECK(contains(repeater, "setperm"));
 	CHECK(!contains(repeater, "room.post"));
 	CHECK(!contains(repeater, "uplink.enable"));
+	CHECK(!contains(repeater, "get|set wifi.ssid"));
 	repeater.features = Uplink;
 	CHECK(contains(repeater, "uplink.enable"));
-	CHECK(!contains(repeater, "mqttN"));
+	CHECK(contains(repeater, "get|set wifi.ssid / uplink.wifi.ssid"));
+	CHECK(contains(repeater, "set wifi.psk / uplink.wifi.psk"));
+	CHECK(contains(repeater, "get mqtt.presets"));
+	CHECK(contains(repeater, "get|set mqttN.preset"));
 	CHECK(contains(room, "room.post"));
 	CHECK(contains(room, "allow.read.only"));
 	CHECK(!contains(room, "wardriving"));
@@ -66,6 +70,7 @@ TEST(cli_help_roles, "UNIT-CLIHELP-001", "Help selects role commands features an
 	CHECK(!contains(observer, "antenna"));
 	CHECK(contains(repeater, "get acl"));
 	repeater.local = false;
+	CHECK(!contains(repeater, "get|set mqttN.preset"));
 	CHECK(!contains(repeater, "get acl"));
 	CHECK(!contains(repeater, "get prv.key"));
 	CHECK(!contains(repeater, "erase - Erase settings"));
@@ -111,6 +116,13 @@ TEST(cli_help_pages, "UNIT-CLIHELP-002", "Help pagination covers every selected 
 	char out[256], alias[256];
 	CHECK(command("help", c, out, sizeof(out)));
 	CHECK(command("?", c, alias, sizeof(alias)) && !strcmp(out, alias));
+	CHECK(command(".help", c, alias, sizeof(alias)) && !strcmp(out, alias));
+	CHECK(command("help 1", c, out, sizeof(out)));
+	CHECK(command(".help 1", c, alias, sizeof(alias)) && !strcmp(out, alias));
+	CHECK(isBareCommand(".help"));
+	CHECK(!isBareCommand(".help 1"));
+	CHECK(!command(".helpful", c, out, sizeof(out)));
+	CHECK(command(".help -1", c, out, sizeof(out)) && strstr(out, "Error:"));
 	for (const char *input : {"help -1", "help 1x", "help 9999999999999999999999999999"}) {
 		CHECK(command(input, c, out, sizeof(out)) && strstr(out, "Error:"));
 	}

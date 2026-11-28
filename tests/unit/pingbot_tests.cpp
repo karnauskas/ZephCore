@@ -16,11 +16,56 @@ struct Ping {
 		memcpy(data + 5, "Alice: !ping", 12);
 		reply[PINGBOT_PAYLOAD_SIZE] = 0xA5;
 	}
-	size_t run(bool enabled = true, size_t len = 32) {
-		return pingbotReply(enabled, pingbotChannel(), packet, data, len, -97, "Node", 1234, reply);
+	size_t run(bool enabled = true, size_t len = 32, const char *nickname = "") {
+		return pingbotReply(enabled, pingbotChannel(), packet, data, len, -97, "Node", 1234, reply, false, nickname);
 	}
 	std::string text() { return reinterpret_cast<const char *>(reply + 5); }
 };
+}
+
+TEST(pingbot_nickname, "UNIT-PINGBOT-009", "Only a matching nickname answers a targeted ping and only unnamed bots answer bare pings") {
+	Ping p;
+	CHECK(p.run() > 0);
+	CHECK(p.run(true, 32, "@foo") == 0);
+	for (const char *text : {"Alice: !ping @foo", "!ping @foo"}) {
+		strcpy(reinterpret_cast<char *>(p.data + 5), text);
+		CHECK(p.run(true, 32, "@foo") > 0);
+		CHECK(strstr(p.text().c_str(), "Pong"));
+		CHECK(p.run(true, 32, "@bar") == 0);
+		CHECK(p.run(true, 32, "@Foo") == 0);
+		CHECK(p.run() == 0);
+		CHECK(p.run(false, 32, "@foo") == 0);
+		CHECK(p.run(true, 5 + strlen(text) - 1, "@foo") == 0);
+	}
+	for (const char *text : {"!ping @foobar", "!ping @foo extra", "!pingx @foo", "!ping  @foo", "!ping foo"}) {
+		strcpy(reinterpret_cast<char *>(p.data + 5), text);
+		CHECK(p.run(true, 32, "@foo") == 0);
+	}
+}
+
+TEST(spingbot_nickname, "UNIT-PINGBOT-011", "Same-path ping follows the shared nickname: targeted when named, bare when unnamed") {
+	Ping p;
+	auto sping = [&](const char *nickname) {
+		return pingbotReply(true, pingbotChannel(), p.packet, p.data, 32, -97, "Node", 1234, p.reply, true, nickname);
+	};
+	strcpy(reinterpret_cast<char *>(p.data + 5), "Alice: !sping");
+	CHECK(sping("") > 0);
+	CHECK(sping("@foo") == 0);
+	for (const char *text : {"Alice: !sping @foo", "!sping @foo"}) {
+		memset(p.data + 5, 0, sizeof(p.data) - 5);
+		strcpy(reinterpret_cast<char *>(p.data + 5), text);
+		CHECK(sping("@foo") > 0);
+		CHECK(strstr(p.text().c_str(), "Pong"));
+		CHECK(sping("@bar") == 0);
+		CHECK(sping("@Foo") == 0);
+		CHECK(sping("") == 0);
+		CHECK(p.run(true, 32, "@foo") == 0);
+	}
+	for (const char *text : {"!sping @foobar", "!sping @foo extra", "!spingx @foo", "!sping  @foo", "!sping foo"}) {
+		memset(p.data + 5, 0, sizeof(p.data) - 5);
+		strcpy(reinterpret_cast<char *>(p.data + 5), text);
+		CHECK(sping("@foo") == 0);
+	}
 }
 
 TEST(pingbot_match, "UNIT-PINGBOT-001", "Pingbot matches only enabled test channel pings and preserves wire payload") {

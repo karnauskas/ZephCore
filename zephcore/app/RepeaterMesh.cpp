@@ -925,7 +925,7 @@ static bool isShare(const mesh::Packet *packet) {
 void RepeaterMesh::onAdvertRecv(mesh::Packet* packet, const mesh::Identity& id, uint32_t timestamp,
         const uint8_t* app_data, size_t app_data_len) {
   // ZEPHCORE: only identified, direct neighbours contribute antenna samples.
-  antenna_stats.advert(*packet, id.pub_key, (int)_radio->getLastRSSI(), k_uptime_get_32());
+  if (_prefs.antenna_stats) antenna_stats.advert(*packet, id.pub_key, (int)_radio->getLastRSSI(), k_uptime_get_32());
   mesh::Mesh::onAdvertRecv(packet, id, timestamp, app_data, app_data_len);
 
   /* Signature already verified by mesh::Mesh before this hook fires.
@@ -1091,7 +1091,7 @@ bool RepeaterMesh::onPeerPathRecv(mesh::Packet *packet, int sender_idx, const ui
 
 void RepeaterMesh::onControlDataRecv(mesh::Packet* packet) {
   // ZEPHCORE: correlate antenna probes independently of neighbour discovery.
-  antenna_stats.discovery(*packet, (int)_radio->getLastRSSI(), k_uptime_get_32());
+  if (_prefs.antenna_stats) antenna_stats.discovery(*packet, (int)_radio->getLastRSSI(), k_uptime_get_32());
   uint8_t type = packet->payload[0] & 0xF0;    // just test upper 4 bits
   if (type == CTL_TYPE_NODE_DISCOVER_REQ && packet->payload_len >= 6
       && !_prefs.disable_fwd && discover_limiter.allow(rtc_clock.getCurrentTime())
@@ -1208,9 +1208,6 @@ RepeaterMesh::RepeaterMesh(mesh::MainBoard& board, mesh::Radio& radio, mesh::Mil
   _prefs.gps_interval = CONFIG_ZEPHCORE_REPEATER_GPS_INTERVAL_SEC;  // ZEPHCORE: 48 h, a fix for time sync
   _prefs.gps_enabled = 1;      // ZEPHCORE: GPS on for time sync (upstream: 0)
   _prefs.gps_enabled_set = 1;
-  /* path_hash_mode = 1 moved into initNodePrefs() -- it is the default for
-   * every role, and a default listed only at one call site is invisible to
-   * the others (the companion never got it). */
 #if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_UPLINK) && IS_ENABLED(CONFIG_MQTT_LIB)
   memset(&_uplink_creds, 0, sizeof(_uplink_creds));
   observer_creds_init(&_uplink_creds);
@@ -1278,7 +1275,7 @@ void RepeaterMesh::begin(RepeaterDataStore* store) {
   snprintf(_uplink_status_topic, sizeof(_uplink_status_topic),
      "meshcore/%s/%s/status", iata, _uplink_pubkey_hex);
 
-  if (isUplinkEnabled() && _uplink_creds.wifi_ssid[0] && _uplink_creds.mqtt_host[0]) {
+  if (isUplinkEnabled() && _uplink_creds.wifi_ssid[0] && mqtt_has_configured_slot(&_uplink_creds)) {
     s_uplink_mesh = this;
     mqtt_auth_init(self_id);
     zc_wifi_station_start(_uplink_creds.wifi_ssid, _uplink_creds.wifi_psk, uplink_time_sync_cb,
@@ -1340,7 +1337,7 @@ void RepeaterMesh::sendSelfAdvertisement(int delay_millis, bool flood) {
   mesh::Packet *pkt = createSelfAdvert();
   if (pkt) {
     if (flood) {
-      sendFloodScoped(default_scope, pkt, delay_millis, _prefs.path_hash_mode + 1);
+      sendFloodScoped(default_scope, pkt, delay_millis, _prefs.pathHashBytes());
     } else {
       sendZeroHop(pkt, delay_millis);
     }
@@ -1548,7 +1545,9 @@ void RepeaterMesh::handleCommand(uint32_t sender_timestamp, char* command, char*
   _cli.setReplyHeaderUsed(hdr_used);
 
 #if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_UPLINK) && IS_ENABLED(CONFIG_MQTT_LIB)
-  if (handleUplinkCommand(command, reply)) {
+  if (handleUplinkCommand(command, reply,
+          (sender_timestamp == 0 ? CLI_REPLY_SIZE : CLI_REMOTE_REPLY_SIZE) - hdr_used,
+          sender_timestamp == 0)) {
     return;
   }
 #endif
@@ -1639,7 +1638,7 @@ void RepeaterMesh::loop() {
 
   if (next_flood_advert && millisHasNowPassed(next_flood_advert)) {
     mesh::Packet* pkt = createSelfAdvert();
-    if (pkt) sendFloodScoped(default_scope, pkt, (uint32_t)0, _prefs.path_hash_mode + 1);
+    if (pkt) sendFloodScoped(default_scope, pkt, (uint32_t)0, _prefs.pathHashBytes());
     updateFloodAdvertTimer();
     updateAdvertTimer();
   } else if (next_local_advert && millisHasNowPassed(next_local_advert)) {
@@ -1854,11 +1853,13 @@ void RepeaterMesh::onGroupDataRecv(mesh::Packet *packet, uint8_t type, const mes
 	if (type == PAYLOAD_TYPE_GRP_TXT) {
 		uint8_t payload[PINGBOT_PAYLOAD_SIZE];
 		size_t size = pingbotReply(_prefs.pingbot, channel, *packet, data, len,
-			(int)_radio->getLastRSSI(), _prefs.node_name, getRTCClock()->getCurrentTime(), payload);
+			(int)_radio->getLastRSSI(), _prefs.node_name, getRTCClock()->getCurrentTime(),
+			payload, false, _prefs.pingbot_nick);
 		bool same_path = false;
 		if (!size) {
 			size = pingbotReply(_prefs.spingbot, channel, *packet, data, len,
-				(int)_radio->getLastRSSI(), _prefs.node_name, getRTCClock()->getCurrentTime(), payload, true);
+				(int)_radio->getLastRSSI(), _prefs.node_name, getRTCClock()->getCurrentTime(), payload, true,
+				_prefs.pingbot_nick);
 			same_path = size != 0;
 		}
 		if (size) {
