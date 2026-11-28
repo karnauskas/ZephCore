@@ -1057,6 +1057,106 @@
       "id": "UNIT-CLIHELP-003",
       "name": "Full USB help resumes after partial writes without losing bytes and can cancel or restart",
       "source": "tests/unit/cli_help_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-001",
+      "name": "Independent request pair budgets preserve unrelated traffic under a 19 second poller",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-002",
+      "name": "Advanced filter defaults strict configuration and bounded queries preserve the legacy switches",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-003",
+      "name": "Local reply budgets isolate requesters and classes while preserving protected administration",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-004",
+      "name": "Hop hash and aligned path filters honor dry run and forwarding exemptions",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-005",
+      "name": "Authenticated channel rules preserve hash collisions and enforce sender text age and malformed policies",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-006",
+      "name": "Group text flow scoring isolates senders decays after idle and permits conversational bursts",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-007",
+      "name": "Advanced filter JSON round trips all roles while old preferences retain disabled defaults",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-008",
+      "name": "Rate tables fail open on exhaustion without evicting active pairs and recover across timer wrap",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-009",
+      "name": "Duplicate heard cancels only matching queued forwarded floods with exactly once ownership",
+      "source": "tests/unit/dispatcher_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-010",
+      "name": "Cancellation preserves other scopes payloads routes hop progress and already started TX",
+      "source": "tests/unit/dispatcher_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-011",
+      "name": "Filter settings rollback on storage failure and runtime commands do not persist or reset rate state",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-012",
+      "name": "Advert windows use complete origin keys honor monotonic expiry and retain bounded cache capacity",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-013",
+      "name": "Path prefixes match whole aligned hops and invalid packed lengths are rejected without reading payload",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-014",
+      "name": "Soft cutoff boundaries and dry run produce identical counted decisions with saturating airtime statistics",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-015",
+      "name": "Malformed group ciphertext framing is rejected before crypto while opaque valid blocks remain forwardable",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-016",
+      "name": "Anonymous budgets use full source keys and destination pairs while identity-free traffic never shares a global bucket",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-017",
+      "name": "Throttled rule passes continue to later rules and dosing at 100 percent remains deterministic",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-019",
+      "name": "ACL forwarding priority bypasses hop policy without bypassing independent request pair budgets",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-018",
+      "name": "Receive pipeline marks forwarded queue entries while local allocation resets provenance",
+      "source": "tests/unit/dispatcher_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-020",
+      "name": "Maximum configured request and reply limits stop at 65535 without counter rollover or unlimited admission",
+      "source": "tests/unit/packet_filter_tests.cpp"
     }
   ]
 }

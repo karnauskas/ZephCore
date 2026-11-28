@@ -93,6 +93,9 @@ class RepeaterMesh : public mesh::Mesh, public CommonCLICallbacks {
   unsigned long next_local_advert, next_flood_advert;
   bool _logging;
   NodePrefs _prefs;
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+  PacketFilter _packet_filter;
+#endif
   // ZEPHCORE: shared periodic advertisement policy.
   AdaptiveAdvert _adaptive_advert;
   uint32_t advertDelay(uint32_t base) const;
@@ -286,6 +289,9 @@ public:
   mesh::LocalIdentity& getSelfId() override { return self_id; }
 
   void saveIdentity(const mesh::LocalIdentity& new_id) override;
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+  PacketFilter *getPacketFilter() override { return &_packet_filter; }
+#endif
   void clearStats() override;
 
   void handleCommand(uint32_t sender_timestamp, char* command, char* reply);

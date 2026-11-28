@@ -590,7 +590,7 @@ four radio parameters together, since they are one interop-critical set.
 | `set flood.max <count>` | 0–64 | Maximum flood retransmit hops |
 | `set flood.max.unscoped <count>` | 0–64 | Hop limit for un-scoped floods only, including transport floods with code `0` (default 64 = same as flood.max); scoped/transport floods still use flood.max |
 | `set flood.max.advert <count>` | 0–64 | Hop limit for ADVERT floods only (default 8); curbs advert churn independent of flood.max |
-| `set flood.advert.interval <hours>` | `0` (off) or 3–168 | How often the repeater floods its own advertisement. `0` disables periodic flood adverts. With `advert.interval` also `0` the repeater is hidden: it stops answering node discovery requests (`discover.neighbors`, the app's discover) as well. |
+| `set flood.advert.interval <hours>` | `0` (off) or 3–168 | How often the repeater floods its own advertisement. `0` — the default — disables periodic flood adverts. With `advert.interval` also `0` the repeater is hidden: it stops answering node discovery requests (`discover.neighbors`, the app's discover) as well. |
 | `set advert.interval <mins>` | `0` (off) or min–240 | How often the repeater sends local (zero-hop) advertisements. `0` — the default — disables them. Stored halved (the pref holds minutes/2), so odd values round down. |
 | `set allow.read.only <on\|off>` | | *(room server only)* Allow or deny read-only client connections |
 | `set guest.password <pwd>` | | Set guest access password |
@@ -879,6 +879,12 @@ still apply to permitted traffic.
 
 ### Forwarding filters (repeater and off-grid companion)
 
+All `filter` commands, including `1byte`, `data` and `public`, share
+`CONFIG_ZEPHCORE_PACKET_FILTER`: enabled by default for repeaters; companions opt
+in with `boards/common/packet_filter.conf`. When compiled out, their forwarding
+checks and CLI/help entries are absent. The three saved switch values are retained
+in `prefs.json` so enabling the feature again restores them.
+
 Available locally and over authorized remote CLI (repeater admin; companion
 contact permission `0x10`). Filters apply to forwarded packets, preserving local
 reception and locally generated traffic. Rooms and observers do not forward and
@@ -905,6 +911,137 @@ data. Disabling filters does not enable unsupported payload routing or bypass
 region, hop, loop, duplicate, `repeat off` or wardriving policies. `repeat.all`
 does not bypass these filters. Other SaveMeshcore restrictions on radio and advert
 settings are outside this integration.
+
+### Advanced forwarding and abuse filters
+
+Repeater builds enable `CONFIG_ZEPHCORE_PACKET_FILTER` by default. Off-grid companions
+can opt in with `boards/common/packet_filter.conf`; default companion images omit the
+engine to preserve their RAM/flash budgets. Enabled builds add an independent policy from the
+[Dutch-MeshCore reference](https://github.com/Dutch-MeshCore/MeshCore/blob/0c5ddd761af764a07cefdebf843974dbb193f364/docs/packet_filter_reference.md).
+It starts **off**. The existing `filter 1byte|data|public` switches keep their
+settings and run before it. `filter off` disables only the additional policy;
+`filter` still shows the legacy switches, while `filter status` shows the new policy.
+Rooms and observers do not forward and do not expose these commands.
+
+Begin with dry-run, then inspect actual decisions before enforcement:
+
+```text
+filter dryrun on
+filter on
+filter status
+filter stats rate
+filter stats air
+filter dryrun off
+```
+
+Changed preferences save immediately in `prefs.json`; a failed save restores the
+previous settings. Dry-run persists across reboot. `filter reset` resets only the
+advanced preferences and runtime caches, leaving the legacy switches and aggregate
+counters alone. `clear stats` clears counters, retaining active rate/score state;
+reboot clears runtime state. Replies clipped to the transport capacity end in `..`.
+Images compiled without the engine omit its JSON block when saving preferences.
+The top-level `help` command describes these controls too.
+
+| Command | Meaning |
+|---|---|
+| `filter capacity` | Compiled source/flow/reply and advert table sizes |
+| `filter help`, `filter types` | Subcommands or decimal packet type IDs 0–11 |
+| `filter on`, `filter off`, `filter status` | Enable/disable advanced filtering or query it |
+| `filter dryrun [on\|off]` | Evaluate decisions and projected airtime without dropping |
+| `filter hops [type [max]]` | Query all/one hop ceiling, or set it (0–64) |
+| `filter rate [type [limit seconds [soft]]]` | Query all/one source/pair budget or set it; zero limit disables |
+| `filter hash [1\|2\|3]` | Minimum flood path hash width |
+| `filter advert [hours]` | Per-origin advert interval, 0–720 hours; 0 disables; query includes cache fill |
+| `filter advert clear` | Forget remembered origins without changing preferences |
+| `filter path list`, `filter path add\|remove <hex>` | Block aligned whole-hop prefixes, 1–4 bytes of even-length hex; eight entries |
+| `filter channel list`, `filter channel add\|remove <Public\|#name>` | Block authenticated GRP_TXT channel membership; sixteen names |
+| `filter watch list`, `filter watch add\|remove <#name>` | Read named channels for content rules; four names, Public is always readable |
+| `filter malformed [on\|off]` | Public plaintext timestamp, nonempty-body and strict UTF-8 checks |
+| `filter age [minutes\|off]` | Maximum past/future age, 1–10080 minutes; 0/off disables |
+| `filter sender list`, `filter sender add <name> [seconds] [probability]`, `filter sender remove <name>` | Ordered name rules; exact match or trailing `*`; eight rules, names up to 15 bytes |
+| `filter text list`, `filter text add <pattern> [seconds] [probability]`, `filter text remove <pattern>` | Ordered substring rules or leading `^` prefix; eight rules, patterns up to 23 bytes |
+| `filter flow [on\|off]` | Opt-in scoring of sustained data-like readable group text |
+| `filter flow <threshold> <interval_s> <decay_s>` | Set positive threshold (up to 65535), rapid interval and per-point decay (up to 3600 seconds each) |
+| `filter reply [limit seconds]` | Repeater reply-triggering requests per complete requester key and class; zero limit disables |
+| `filter cancel [on\|off]` | Cancel eligible queued flood copies after hearing further propagation |
+| `filter count` | Hop/rate drops per packet type |
+| `filter stats [topic]` | Detailed counters; topics: hops, rate, channel, hash, malformed, advert, path, air, sender, text, age, flow, reply, cancel, top |
+
+Default hop ceilings are 8, except GRP_TXT at 32. The incoming count must be
+below the ceiling so appending this repeater does not exceed it. A ceiling of
+zero stops that type's non-exempt flood forwards. All rate windows start at
+60 seconds; limits are 5, except TXT_MSG/GRP_TXT at 20 and ADVERT at 10. Limit,
+window and soft cutoff accept values through 65535; windows must be positive,
+and a nonzero soft cutoff must be below the hard limit. Below/at the soft
+threshold traffic passes; above it the drop probability increases to certainty
+at the hard limit. Without a soft cutoff, exactly `limit` packets may pass.
+
+Known ACL priority keeps its ordinary forwarding exemptions, but does not bypass
+the additional per-pair REQ budget. Direct forwarding remains exempt; local reply
+limits are separate.
+
+**Source fairness:** each configured rate applies independently to the observable
+source/destination pair and packet type, not to all packets of that type. ANON_REQ
+uses the complete sender key and destination; adverts use the complete origin key.
+Readable plain GRP_TXT uses channel plus displayed sender. Displayed names are
+spoofable, and one-byte encrypted request addresses can collide; these are not
+verified identities. ACK/TRACE and opaque or non-plain group traffic lack safe
+source attribution and bypass rate/flow limiting. `filter stats top` reports
+unknown attribution and full-table events; its shortened key labels are hints,
+not identity proof. Source counters are retained only while their cache entry lives.
+
+The shared source/flow/reply table normally has 32 entries, with 16 on builds
+whose chosen SRAM is at most 64 KiB. A scored group flow uses two
+entries (rate and score); each reply class has its own entry. Active entries are not evicted
+by a new source: when it fills, untracked sources pass rather than share an
+aggregate bucket. Expired entries can be reused. This preserves fairness but
+allows source/name churn to evade limits. Adverts have a separate full-key cache, normally 64 entries or 16 on those
+small-SRAM builds, replacing the oldest remembered entry when full.
+`CONFIG_ZEPHCORE_FILTER_FLOW_SLOTS` (8–32) and
+`CONFIG_ZEPHCORE_FILTER_ADVERT_SLOTS` (8–256) set the build budgets; `filter capacity`
+reports the compiled limits.
+
+**Content rules:** sender rules run before text rules, in list order. The first
+rule that drops decides the outcome. A throttle pass continues to later rules.
+Zero/default seconds blocks; 1–65535 allows one match per interval, without
+extending the interval on excess traffic. Probability is 1–100 percent, default
+100; a failed roll also continues to later rules. A rule replacement resets its
+throttle state after successful persistence. Only authenticated readable channels
+are inspected; private channel keys are not added by these commands. A watched
+channel is readable, not blocked. Sender names and patterns are single CLI words.
+
+Malformed-content scanning defaults off and reads Public only. Independently,
+invalid GRP_TXT ciphertext framing is rejected while the advanced filter is on.
+Age checking defaults off and reads Public plus watched channels. Time-based
+content checks skip comparison while the local clock is earlier than 2026;
+a zero message timestamp is still invalid to the malformed scan. Rate/cache
+windows and scoring use monotonic time, independent of clock corrections.
+
+**Flow scoring (M3):** off by default. A flow's first message scores zero.
+Within 20 seconds, a subsequent message adds 3 for a long encrypted payload
+(at least 64 bytes) or repeated body, 2 for the same payload length, otherwise 1.
+One point decays every 30 seconds, and a score of 12 triggers a drop. Rapid
+interval, threshold and decay are configurable. This is an opt-in heuristic:
+a sustained legitimate bot can match it. `filter stats flow` includes cached
+flow scores. It cannot identify a source inside unreadable or non-plain group traffic.
+
+**Reply control (M8):** while advanced filtering is on, repeaters default to five
+reply-triggering REQ/ANON_REQ requests per requester/class per 60 seconds, including
+direct routes. One token can generate both a path return and response, so the
+packet bound is twice that request allowance. Authenticated admin logins, CLI messages and required message ACKs are exempt;
+ordinary telemetry/status RPCs are limited even for an admin. Existing discovery/login limits remain separate.
+Companion forwarding uses the shared filters without changing its app/ACK protocol.
+
+**Duplicate cancellation (M10):** off by default. A duplicate must match the
+queued forwarded flood's full header/payload, transport scope and hash width,
+and show at least as many hops as the queued copy. Local sends, direct replies
+and active TX cannot be cancelled. Dry-run records a pending copy once and keeps
+it queued. `filter stats air` separates estimated saved airtime from dry-run
+projections; it does not claim receiver time or measured network-wide savings.
+
+See [ADR 0023](adr/0023-packet-filter-abuse-controls.md) for the reviewed source,
+policy differences and limits. These controls have host/build validation;
+flow thresholds and radio behavior have not been verified on hardware.
 
 ### RX power saving and GPS schedules
 

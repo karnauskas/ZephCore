@@ -4,7 +4,7 @@ import sys
 
 source = Path(sys.argv[1]).read_text()
 parts = []
-for name in ("bool Utils::verifyMAC(", "bool Utils::constantTimeEqual(", "void Utils::secureZeroize(", "void Utils::toHex("):
+for name in ("bool Utils::verifyMAC(", "int Utils::MACThenDecrypt(", "bool Utils::constantTimeEqual(", "void Utils::secureZeroize(", "void Utils::toHex("):
     start = source.index(name)
     end = source.index('\n}', start) + 2
     parts.append(source[start:end])

@@ -492,6 +492,7 @@ static void refresh_ui_radio_state(void)
 #endif
 
 /* Server event loop */
+#ifdef ZEPHCORE_LORA
 static void server_event_loop(void)
 {
 #ifdef ZEPHCORE_LORA
@@ -601,6 +602,7 @@ static void server_event_loop(void)
 		arm_maintenance_wake();
 	}
 }
+#endif
 
 int server_main(const ServerRole &role)
 {

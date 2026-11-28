@@ -1,6 +1,7 @@
 #include <mesh/Utils.h>
 #include <stdexcept>
 #include <cstring>
+#include "packet_filter_crypto.h"
 
 int mac_test_calls;
 bool mac_test_fail;
@@ -12,6 +13,7 @@ static int compute_hmac_truncated(const uint8_t *key, size_t key_len,
 {
     ++mac_test_calls;
     if (mac_test_fail) return -1;
+    if (filterMacBoundary(key,key_len,data,data_len,out,out_len)) return 0;
     const uint8_t expected[32] = {0x8b,0x33,0x87,0xe9,0xc5,0xcd,0xea,0x6a,
         0xc9,0xe5,0xed,0xba,0xa1,0x15,0xcd,0x72};
     if (key_len != 32 || memcmp(key, expected, 32) || out_len != 2 ||
@@ -26,4 +28,12 @@ static int compute_hmac_truncated(const uint8_t *key, size_t key_len,
 
 namespace mesh {
 #include "mac_validation.inc"
+}
+
+int mesh::Utils::decrypt(const uint8_t *key, uint8_t *dest, const uint8_t *src, int len)
+{
+	for (const auto &v : filter_vectors) if (filterHexEqual(v.key,key,32) && filterHexEqual(v.cipher,src,len)) {
+		int size=strlen(v.plain)/2; mesh::Utils::fromHex(dest,size,v.plain); return size;
+	}
+	throw std::runtime_error("unexpected filter AES fixture");
 }

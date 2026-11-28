@@ -53,6 +53,10 @@ public:
   uint8_t path[MAX_PATH_SIZE];
   uint8_t payload[MAX_PACKET_PAYLOAD];
   int8_t _snr;
+  // ZEPHCORE: bit 0 forwarded, bit 1 duplicate cancellation observed.
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+  uint8_t forwarding_state = 0;
+#endif
   uint32_t privacy_generation = 0;  // ZEPHCORE: local-only location policy generation
 
   /**

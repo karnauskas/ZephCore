@@ -37,11 +37,14 @@ execute_process(COMMAND ${Python3_EXECUTABLE}
   "${CMAKE_CURRENT_LIST_DIR}/support/sx127x_table_patch.py" "${SX127X_PATCH}"
   "${CMAKE_CURRENT_BINARY_DIR}/sx127x_table.inc" COMMAND_ERROR_IS_FATAL ANY)
 set(PRODUCTION "${CMAKE_CURRENT_LIST_DIR}/../zephcore")
+add_compile_definitions(CONFIG_ZEPHCORE_PACKET_FILTER=1)
 add_executable(zephcore_unit
   unit/cli_help_tests.cpp
   ${PRODUCTION}/helpers/CliHelp.cpp
   unit/rxps_tests.cpp
   ${PRODUCTION}/helpers/RxPowerSaving.cpp
+  unit/packet_filter_tests.cpp
+  ${PRODUCTION}/helpers/PacketFilter.cpp
   unit/forward_filter_tests.cpp
   support/mac_boundary.cpp
   ${PRODUCTION}/helpers/ForwardFilter.cpp

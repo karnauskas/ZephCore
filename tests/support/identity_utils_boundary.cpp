@@ -41,9 +41,7 @@ void mesh::Utils::sha256(uint8_t*, size_t, const uint8_t*, int, const uint8_t*, 
 int mesh::Utils::encryptThenMAC(const uint8_t*, uint8_t*, const uint8_t*, int) {
     throw std::runtime_error("KISS encrypt command requires real Utils integration");
 }
-int mesh::Utils::MACThenDecrypt(const uint8_t*, uint8_t*, const uint8_t*, int) {
-    throw std::runtime_error("KISS decrypt command requires real Utils integration");
-}
+
 // Pure; copied from src/Utils.cpp for the BaseChatMesh contact tests (Mesh.cpp
 // draws retransmit delays from it).
 uint32_t mesh::RNG::nextInt(uint32_t _min, uint32_t _max) {

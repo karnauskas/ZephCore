@@ -7,7 +7,7 @@
 
 namespace CliHelp {
 enum Role : uint8_t { Companion = 1, Repeater = 2, Room = 4, Observer = 8 };
-enum Feature : uint8_t { Wifi = 1, Uplink = 2, AutoShutdown = 4, Memory = 8, PowerDiag = 16, WakeStats = 32 };
+enum Feature : uint8_t { Wifi = 1, Uplink = 2, AutoShutdown = 4, Memory = 8, PowerDiag = 16, WakeStats = 32, Filtering = 64 };
 struct Context { uint8_t role, features; bool local; };
 
 inline Context context(bool local = true)
@@ -37,6 +37,9 @@ inline Context context(bool local = true)
 #endif
 #if defined(CONFIG_ZEPHCORE_LOOP_WAKE_STATS)
 	c.features |= WakeStats;
+#endif
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+	c.features |= Filtering;
 #endif
 	return c;
 }

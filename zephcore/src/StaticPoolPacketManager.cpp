@@ -125,7 +125,14 @@ void init_pool() {
 
 mesh::Packet* StaticPoolPacketManager::allocNew() {
   init_pool();  // ZEPHCORE
+  // ZEPHCORE: provenance belongs to this allocation, not the previous pool user.
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+  auto packet = unused.removeByIdx(0);
+  if (packet) packet->forwarding_state = 0;
+  return packet;
+#else
   return unused.removeByIdx(0);  // just get first one (returns NULL if empty)
+#endif
 }
 
 void StaticPoolPacketManager::free(mesh::Packet* packet) {

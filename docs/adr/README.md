@@ -27,3 +27,4 @@ restructure; most describe decisions taken earlier. The system view is in [../DE
 | [0020](0020-forwarding-filters.md) | Shared forwarding filters with JSON-only preferences |
 | [0021](0021-power-saving-controls.md) | Power-saving controls and guarded RX profiles |
 | [0022](0022-six-mqtt-slots.md) | Correct MQTT capacity detection and support six PSRAM collectors |
+| [0023](0023-packet-filter-abuse-controls.md) | Source-aware packet filtering, flow/reply controls and duplicate cancellation |

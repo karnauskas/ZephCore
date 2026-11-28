@@ -953,6 +953,7 @@ Autonomous operation features:
 - **Scope bypass**: repeater-only `set repeat.all on` (default off, JSON-only `zc.repeat_all`) ignores region/wildcard deny flags, unknown scopes and the unscoped-specific hop ceiling while forwarding. General/advert hop ceilings, forwarding disable, duplicate suppression, loop detection and direct routing still apply; received scope metadata and outgoing packet scopes are preserved. Room servers never forward.
 - **Wardriving forwarding**: repeater-only `set wardriving allow|scoped|block` (default allow, JSON-only `zc.wardriving`) filters public `#wardriving` text/data floods after channel authentication in `onGroupDataRecv`, before flood routing. Scoped mode denies plain and code-0 transport floods; block denies all floods for that key. Other keys, including hash collisions, and direct routing are unaffected. `repeat.all` does not bypass it. One preference byte (alignment-dependent), a 33-byte constant channel, and existing group-decryption stack buffers; no heap or new persistent legacy fields.
 - **Rate limiting**: 4 requests per 120s (discovery), 4 per 180s (anonymous), 4 failed logins per 180s
+- **Default advert intervals**: `advert.interval` and `flood.advert.interval` both default to `0`, disabling periodic local and flood advertisements. Saved nonzero intervals remain unchanged.
 - **Node discovery**: answers discovery requests only while forwarding is on. With `advert.interval` and `flood.advert.interval` both `0` the node is hidden and does not answer, as upstream (`isHiddenNode()`); the request still counts against the discovery rate limit
 - **Adaptive periodic adverts**: repeater and room server opt in with `set advert.adaptive on` (default off, `zc.adaptive_adv` in `prefs.json` only). Shared `helpers/AdaptiveAdvert.h` selects 2× the configured local/flood interval when no verified non-share advert has been heard for 15 minutes (including startup), or the contention estimate is ≥4; otherwise ½× for 10 minutes after a new identity, then 1×. Congestion takes priority. Decisions occur when timers are scheduled; a new identity can also advance a pending timer, never a due or disabled one. A 16-entry FIFO of full public keys uses 528 bytes per server role on 32-bit targets; an evicted identity counts as new when heard again. Quiet means absence of adverts, not absence of all radio traffic. No new periodic wakeups, packet format changes, or heap allocations; manual adverts and companion/observer behavior remain unchanged. See [ADR 0010](adr/0010-adaptive-advertisements.md).
 - **Neighbor tracking**: RSSI/SNR/name/timestamp table (`CONFIG_ZEPHCORE_MAX_NEIGHBOURS`, default 50 slots)
@@ -960,7 +961,10 @@ Autonomous operation features:
 - **WiFi+MQTT uplink** (ESP32, `CONFIG_ZEPHCORE_REPEATER_UPLINK`): `RepeaterUplink.cpp` reports packets observer-style while still repeating; configured via `set uplink.*` CLI
 
 Forwarding filters (`helpers/ForwardFilter.*`) are shared with companion off-grid
-forwarding and run in each role's `allowPacketForward` hook. `1byte` (default off)
+forwarding and run in each role's `allowPacketForward` hook when
+`CONFIG_ZEPHCORE_PACKET_FILTER` is enabled. The same build flag controls all
+forwarding filters, their CLI dispatch and help entries. Disabled builds retain
+the three JSON switch values without applying them. `1byte` (default off)
 blocks one-byte-hash floods after at least one hop; `data` (default on) blocks
 `GRP_DATA`, reserved `0x0C`–`0x0E`, and `RAW_CUSTOM`; `public` (default off) blocks
 Public-channel group text/data. Public identification first checks hash `0x11`,
@@ -978,9 +982,55 @@ exposes `filter` commands for repeater and companion, using their existing remot
 authorization. Changed settings save immediately and roll back on save failure.
 No packet-path heap allocation is added. See [ADR 0020](adr/0020-forwarding-filters.md).
 
+Advanced opt-in forwarding policy lives in `helpers/PacketFilter.*`, shared by
+repeater and opt-in off-grid companion. `CONFIG_ZEPHCORE_PACKET_FILTER` defaults
+on for repeaters and off for companions; `boards/common/packet_filter.conf` opts a
+companion in. Existing switches run first; runtime advanced enforcement starts disabled. Its fixed tables normally hold 32 source/flow/reply identities and 64 full
+advert origins (16/16 when chosen SRAM is at most 64 KiB), plus bounded channel, path and sender/text rules. REQ limits use
+observable destination/source pairs rather than a type-wide allowance. Unknown
+sources or a full active table pass rate/flow checks instead of sharing a global
+bucket. Short-address and displayed-name attribution is explicitly untrusted.
+
+Group channel membership requires MAC verification. Content checks decrypt only
+Public and watched named channels. Per-flow scoring (M3) is optional; reply-triggering
+repeater requests are limited separately by requester/class (M8), with authenticated
+admin-login, CLI and required-ACK exemptions; status/telemetry polling remains limited. Direct forwarding bypasses the new forwarding
+policy, but does not bypass the repeater's local reply budget. Settings persist
+under `zc.packet_filter`; runtime windows, scores, caches and saturating statistics
+remain in RAM. The legacy codecs and three legacy switch defaults are unchanged.
+
+Duplicate-heard cancellation (M10) is opt-in and runs after normal core duplicate
+handling. `Dispatcher::cancelPendingFlood` removes only queued forwarded floods
+matching exact payload/header/scope and equal-or-further hop progress. A pool-owned
+local-only provenance byte distinguishes these from local sends; it resets on
+allocation. Active TX is absent from the queue and remains untouched. Dry-run
+marks each pending copy once without freeing it. Cancellation finalizes contention
+tracking and accounts estimated airtime without charging an actual TX. No heap,
+new timer, polling loop or Zephyr source modification is required.
+
+See [ADR 0023](adr/0023-packet-filter-abuse-controls.md) and the
+[advanced filter CLI](CLI_commands.md#advanced-forwarding-and-abuse-filters) for
+first-failure ordering, bounds, defaults, attribution and capacity limitations.
+
+Validation: 241 host cases pass. Another 38 filter, CLI-help and JSON cases pass
+with ASan/UBSan and the smaller 16/16 tables, including mixed-window eviction
+and 65,535-token boundaries. Firmware builds pass for XIAO nRF52840 repeater,
+LoRa-E5 repeater, RAK4631 companion (default and filter opt-in), RAK4631 room,
+XIAO ESP32-S3 observer and Heltec V3 repeater/uplink (sysbuild).
+Against clean commit `9dda6078303eaf9c7f44085c3d94b8b3ececcf14`, the XIAO
+nRF52840 repeater adds 12,720 bytes of ELF text/data and 7,704 bytes of data/BSS.
+The RAK4631 opt-in companion adds 13,568 flash bytes and 7,704 static RAM bytes
+over its default composition. LoRa-E5 repeater uses 219,608/229,376 flash bytes
+and 64,932/65,536 link-accounted RAM bytes with 16/16 tables; stack peaks and
+hardware operation have not been measured. LoRa-E5 companion still exceeds flash: 10,340 bytes on clean baseline and
+9,320 bytes after compiling out all forwarding filters in the default composition.
+The unified gate also builds successfully for XIAO nRF52840 repeater with filtering
+explicitly disabled. ELF checks confirm all three switch help entries and the
+forwarding implementation are absent in disabled builds and present when enabled.
+
 ### 6.4 RoomServerMesh
 
-Headless store-and-forward shared message room (BBS). Clients log in with the admin or guest password and post messages; the server pushes each new post to every other logged-in client (per-client sync cursor + ACK). Reuses the repeater's ACL, region filtering, and USB CLI, and its composition root: `main_room_server.cpp` hands `server_main_common.cpp` a `ServerRole`, so the room runs the repeater's deadline-driven loop, where the post push engine is one more deadline (`RoomServerMesh::msUntilNextPush()`). Build with `boards/common/room_server.conf`.
+Headless store-and-forward shared message room (BBS). Clients log in with the admin or guest password and post messages; the server pushes each new post to every other logged-in client (per-client sync cursor + ACK). Reuses the repeater's ACL, region filtering, and USB CLI, and its composition root: `main_room_server.cpp` hands `server_main_common.cpp` a `ServerRole`, so the room runs the repeater's deadline-driven loop, where the post push engine is one more deadline (`RoomServerMesh::msUntilNextPush()`). Build with `boards/common/room_server.conf`. The shared mesh event loop is compiled only when `ZEPHCORE_LORA` is present, matching its role-state declaration and call site; builds without a LoRa device retain the existing idle fallback.
 
 ### 6.5 ObserverMesh
 
