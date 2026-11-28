@@ -5,6 +5,8 @@
 #define CONFIG_ZEPHCORE_MQTT_CONNECTIONS 2
 #endif
 #define MQTT_CONFIG_SLOTS 6
+/* mqtt.batch upper bound, in seconds. */
+#define MQTT_BATCH_MAX_S 30
 struct MqttSlot {
 	char preset[32], server[192], username[64], password[96], token[96];
 	char topic[160], audience[128];

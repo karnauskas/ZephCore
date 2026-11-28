@@ -112,6 +112,7 @@ struct PacketQueue {
 mesh::Packet packet_pool[POOL_SIZE];
 PacketQueue unused, send_queue;
 bool initialized = false;
+mesh::PoolStats pool_stats = {0, POOL_SIZE, POOL_SIZE};
 
 // load up our unusued Packet pool (on first use: no static-init ordering hazard)
 void init_pool() {
@@ -128,7 +129,12 @@ mesh::Packet* StaticPoolPacketManager::allocNew() {
   init_pool();  // ZEPHCORE
   // ZEPHCORE: provenance belongs to this allocation, not the previous pool user.
   auto packet = unused.removeByIdx(0);
-  if (packet) packet->forwarding_state = 0;
+  if (packet) {
+    packet->forwarding_state = 0;
+    if (unused.count() < pool_stats.min_free) pool_stats.min_free = unused.count();
+  } else if (pool_stats.alloc_fail != UINT32_MAX) {
+    pool_stats.alloc_fail++;
+  }
   return packet;
 }
 
@@ -189,6 +195,11 @@ uint32_t StaticPoolPacketManager::getOutboundSchedule(int i) const {
 }
 bool StaticPoolPacketManager::rescheduleOutbound(int i, uint32_t new_scheduled_for) {
   return send_queue.reschedule(i, new_scheduled_for);
+}
+void StaticPoolPacketManager::getPoolStats(mesh::PoolStats& out) const {
+  init_pool();
+  out = pool_stats;
+  out.free_now = unused.count();
 }
 uint8_t StaticPoolPacketManager::getOutboundPriority(int i) const {
   return send_queue.priorityAt(i);

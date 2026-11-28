@@ -129,7 +129,8 @@ prj.conf → boards/common/zephcore_common.conf → boards/common/<platform>_com
 ```
 
 Bluetooth settings live only in the `*ble.conf` fragments, which load for the companion role on platforms
-with a BLE controller. A board sets its BLE model string with `CONFIG_ZEPHCORE_BLE_MODEL`, which other roles
+with a BLE controller. Native Linux companions load `boards/linux_native/linux_companion.conf` (TCP transport)
+instead. A board sets its BLE model string with `CONFIG_ZEPHCORE_BLE_MODEL`, which other roles
 ignore.
 
 Devicetree follows the same rule: `board.overlay` first, overlays paired with a conf fragment after it,
@@ -168,4 +169,20 @@ Host regression tests live in `tests/` and run in CI under ASan and UBSan. Local
 
 ```bash
 python3 tests/run.py run --profile quick
+```
+
+## Build warnings
+
+`build.sh` and the CI compile-only steps capture every build's output and run
+`zephcore/scripts/check_build_log.py` on it. The check fails on any Kconfig warning
+and on any compiler warning whose diagnostic (the warning itself, its context or
+its macro-expansion notes) points into ZephCore's own sources; Zephyr, modules,
+the bootloader and the vendored `zephcore/lib/` are ignored. One Kconfig symbol is
+allowlisted, with its reason in the script: `MCUBOOT_UPDATE_FOOTER_SIZE`, which
+sysbuild injects into an application chained with MCUboot that has no image
+manager. Run it on any local log the same way:
+
+```bash
+west build ... 2>&1 | tee build.log
+python3 zephcore/scripts/check_build_log.py build.log
 ```

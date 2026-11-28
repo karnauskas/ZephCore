@@ -17,6 +17,9 @@
 
 set -euo pipefail
 mkdir -p firmware
+# Every build's output, checked for new Kconfig and ZephCore compiler warnings
+# once all rows are built (zephcore/scripts/check_build_log.py).
+WARN_LOG=$(mktemp)
 
 COMMIT_HASH=$(git rev-parse --short HEAD)
 GROUP="${1:?usage: build.sh <nrf|nrf54l|mg24|stm32wl|linux> | build.sh esp32 <companions|repeaters>}"
@@ -98,7 +101,7 @@ build_row() {
     ((${#extra[@]})) && cmd+=(-- "${extra[@]}")
 
     echo "Now building $target $tag"
-    "${cmd[@]}"
+    "${cmd[@]}" 2>&1 | tee -a "$WARN_LOG"
     package "$GROUP" "$target" "$stem" "$tag"
 }
 
@@ -109,6 +112,7 @@ for row in "${ROWS[@]}"; do
     IFS='|' read -r target role variant confs stem sysbuild host cross <<<"$row"
     build_row "$target" "$role" "$variant" "$confs" "$stem" "$sysbuild" "$host" "$cross"
 done
+python3 zephcore/scripts/check_build_log.py "$WARN_LOG"
 
 if [[ $GROUP == "nrf" ]]; then
     # ZephCore's storage formatter, published as the `erase` package for the

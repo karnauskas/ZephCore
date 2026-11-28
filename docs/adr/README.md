@@ -29,3 +29,4 @@ restructure; most describe decisions taken earlier. The system view is in [../DE
 | [0022](0022-six-mqtt-slots.md) | Correct MQTT capacity detection and support six PSRAM collectors |
 | [0023](0023-packet-filter-abuse-controls.md) | Source-aware packet filtering, flow/reply controls and duplicate cancellation |
 | [0024](0024-unified-forwarding-filter.md) | One forwarding filter with a master switch |
+| [0025](0025-emergency-caps-and-table-reclaim.md) | Emergency type caps and one-off source reclaim |

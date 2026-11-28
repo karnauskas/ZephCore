@@ -7,7 +7,7 @@
 #include <limits.h>
 
 namespace {
-const char *reason_names[]={"hops","rate","channel","hash","malformed","advert","path","sender","text","age","flow","reply","cancel","1byte","data","public"};
+const char *reason_names[]={"hops","rate","channel","hash","malformed","advert","path","sender","text","age","flow","reply","cancel","1byte","data","public","cap"};
 const char *switch_names[]={"1byte","data","public"};
 void increment(uint32_t &value, uint32_t n = 1) { value = n > UINT32_MAX - value ? UINT32_MAX : value + n; }
 uint32_t hash(const uint8_t *p, size_t n) { uint32_t h = 2166136261u; while (n--) h = (h ^ *p++) * 16777619u; return h; }
@@ -83,6 +83,7 @@ void packetFilterDefaults(PacketFilterPrefs &p)
 	p = {}; p.enabled = 1; p.hash_bytes = 1; p.reply_seconds = 60;
 	p.flow_threshold = 12; p.flow_interval = 20; p.flow_decay = 30;
 	for (auto &r : p.rates) r = {0,60,0,0};
+	for (auto &c : p.caps) c = {0,60};
 }
 void forwardFilterDefaults(ForwardFilters &f) { f = {0,1,0}; }
 void packetFilterMigrate(PacketFilterPrefs &p)
@@ -103,6 +104,7 @@ bool packetFilterValid(const PacketFilterPrefs &p)
 	for (const auto &c : p.channels) if (!memchr(c, 0, sizeof(c)) || (*c && strcmp(c,"Public") && (*c != '#' || !c[1]))) return false;
 	for (const auto &c : p.watch) if (!memchr(c, 0, sizeof(c)) || (*c && (*c != '#' || !c[1]))) return false;
 	for (const auto &prefix : p.paths) if (prefix.length > 4) return false;
+	for (const auto &c : p.caps) if (!c.seconds) return false;
 	return true;
 }
 void PacketFilter::resetStats()
@@ -115,15 +117,22 @@ void PacketFilter::resetState()
 	for (auto &f : _flows) f = {};
 	clearAdverts(); memset(_sender_last,0,sizeof(_sender_last)); memset(_text_last,0,sizeof(_text_last));
 	memset(_sender_used,0,sizeof(_sender_used)); memset(_text_used,0,sizeof(_text_used));
+	memset(_cap_start,0,sizeof(_cap_start)); memset(_cap_count,0,sizeof(_cap_count));
 }
 void PacketFilter::clearAdverts() { for (auto &a : _adverts) a = {}; }
 PacketFilter::FlowEntry *PacketFilter::flow(const uint8_t *key, uint8_t len, uint8_t kind, uint32_t now, uint32_t expiry)
 {
-	FlowEntry *free = nullptr;
+	// A full table may reuse the oldest one-off source: one packet, never dropped,
+	// and under no limit of 1, so it holds no budget state. Scored flows, reply
+	// budgets and entries touched in this call are never reused.
+	FlowEntry *free = nullptr, *idle = nullptr;
 	for (auto &e : _flows) {
 		if (e.key_len && e.kind == kind && e.key_len == len && !memcmp(e.key,key,len)) { e.expiry=expiry; return &e; }
 		if (!free && (!e.key_len || uint32_t(now - e.last) >= e.expiry)) free = &e;
+		else if (e.key_len && e.kind < 64 && e.count <= 1 && e.limit != 1 && !e.drops && e.last != now &&
+		         (!idle || uint32_t(now - e.last) > uint32_t(now - idle->last))) idle = &e;
 	}
+	if (!free) free = idle;
 	if (!free) { increment(stats.full); return nullptr; }
 	*free = {}; memcpy(free->key,key,len); free->key_len = len; free->kind = kind;
 	free->start = free->last = free->decay_at = now; free->expiry=expiry; return free;
@@ -131,7 +140,7 @@ PacketFilter::FlowEntry *PacketFilter::flow(const uint8_t *key, uint8_t len, uin
 bool PacketFilter::limited(FlowEntry &e, const PacketFilterRate &r, uint32_t now, uint32_t random)
 {
 	if (uint32_t(now - e.start) >= uint32_t(r.seconds) * 1000) { e.start = now; e.count = 0; }
-	e.last = now;
+	e.last = now; e.limit = r.limit;
 	if (e.count >= r.limit) return true;
 	++e.count;
 	// Above the soft cutoff the drop chance climbs toward, but stays below, 1 at the limit.
@@ -280,6 +289,12 @@ bool PacketFilter::allow(const mesh::Packet &packet, const ForwardFilters &switc
 			}
 		}
 	}
+	const auto &cap = p.caps[type];
+	if (cap.limit) {
+		if (uint32_t(now - _cap_start[type]) >= uint32_t(cap.seconds) * 1000 || !_cap_count[type]) { _cap_start[type] = now; _cap_count[type] = 0; }
+		if (_cap_count[type] >= cap.limit) return drop(Cap,p,airtime);
+		++_cap_count[type];
+	}
 	return true;
 }
 
@@ -313,14 +328,16 @@ void PacketFilter::summary(const ForwardFilters &f, const PacketFilterPrefs &p, 
 	snprintf(out,cap,"> Filter: %s%s, 1byte %s, data %s, public %s, rules:",p.enabled?"on":"off",p.dryrun?" (dry-run)":"",
 		f.one_byte?"on":"off",f.data?"on":"off",f.public_channel?"on":"off");
 	const size_t empty=strlen(out);
-	unsigned hops=0, rates=0, channels=0, watch=0, paths=0, senders=0, texts=0;
+	unsigned hops=0, rates=0, caps=0, channels=0, watch=0, paths=0, senders=0, texts=0;
 	for (const auto &r : p.rates) { hops+=r.hops!=0; rates+=r.limit!=0; }
+	for (const auto &c : p.caps) caps+=c.limit!=0;
 	for (const auto &c : p.channels) channels+=*c!=0;
 	for (const auto &w : p.watch) watch+=*w!=0;
 	for (const auto &x : p.paths) paths+=x.length!=0;
 	for (unsigned i=0;i<8;++i) { senders+=*p.senders[i].pattern!=0; texts+=*p.texts[i].pattern!=0; }
 	if (hops) append(out,cap," hops:%u",hops);
 	if (rates) append(out,cap," rate:%u",rates);
+	if (caps) append(out,cap," cap:%u",caps);
 	if (p.hash_bytes>1) append(out,cap," hash:%u",p.hash_bytes);
 	if (channels) append(out,cap," channel:%u",channels);
 	if (watch) append(out,cap," watch:%u",watch);
@@ -360,7 +377,7 @@ int PacketFilter::command(ForwardFilters &f, PacketFilterPrefs &p, const char *c
 	auto ok=[&]() { snprintf(out,cap,"> Filter: OK"); return 2; };
 	if (!strcmp(op,"capacity") && n==2) { snprintf(out,cap,"> flow_reply=%u advert=%u",FlowSlots,AdvertSlots); return 1; }
 	if (!strcmp(op,"help")) {
-		snprintf(out,cap,"filter on|off|reset|status|dryrun|1byte|data|public|types|count|stats|hops|rate|channel|hash|malformed|advert|path|sender|text|watch|age|flow|reply|cancel"); return 1;
+		snprintf(out,cap,"filter on|off|reset|status|dryrun|1byte|data|public|types|count|stats|hops|rate|cap|channel|hash|malformed|advert|path|sender|text|watch|age|flow|reply|cancel"); return 1;
 	}
 	if (n==2 && (!strcmp(op,"on") || !strcmp(op,"off"))) { p.enabled=!strcmp(op,"on"); snprintf(out,cap,"> Filter: %s",p.enabled?"on":"off"); return 2; }
 	if (n==2 && !strcmp(op,"reset")) { packetFilterDefaults(p); forwardFilterDefaults(f); snprintf(out,cap,"> Filter: preferences reset"); return 2; }
@@ -389,6 +406,13 @@ int PacketFilter::command(ForwardFilters &f, PacketFilterPrefs &p, const char *c
 		if (rate && (n==5 || n==6) && number(words[2],11,a) && number(words[3],65535,b) &&
 		    number(words[4],65535,c) && c && (n==5 || number(words[5],65535,d)) && (!d || d<b)) {
 			p.rates[a].limit=b; p.rates[a].seconds=c; p.rates[a].soft=d; return ok();
+		} return error();
+	}
+	if (!strcmp(op,"cap")) {
+		if (n==2) { for (unsigned i=0;i<12;++i) append(out,cap,"%s%02u:%u,%u",i?" ":"",i,p.caps[i].limit,p.caps[i].seconds); return 1; }
+		if (n==3 && number(words[2],11,a)) { snprintf(out,cap,"%02u:%u,%u",a,p.caps[a].limit,p.caps[a].seconds); return 1; }
+		if (n==5 && number(words[2],11,a) && number(words[3],65535,b) && number(words[4],65535,c) && c) {
+			p.caps[a]={uint16_t(b),uint16_t(c)}; return ok();
 		} return error();
 	}
 	if (!strcmp(op,"hash") || !strcmp(op,"age") || !strcmp(op,"advert")) {
@@ -478,7 +502,7 @@ int PacketFilter::command(ForwardFilters &f, PacketFilterPrefs &p, const char *c
 	}
 	if (!strcmp(op,"count") || !strcmp(op,"stats")) {
 		if (!strcmp(op,"count")) { for (unsigned i=0;i<12;++i) if (stats.types[i][0] || stats.types[i][1]) append(out,cap,"%02u:%u,%u ",i,stats.types[i][0],stats.types[i][1]); }
-		else if (n!=3) { snprintf(out,cap,"filter stats hops|rate|channel|hash|malformed|advert|path|air|sender|text|age|flow|reply|cancel|1byte|data|public|top"); return 1; }
+		else if (n!=3) { snprintf(out,cap,"filter stats hops|rate|channel|hash|malformed|advert|path|air|sender|text|age|flow|reply|cancel|1byte|data|public|cap|top"); return 1; }
 		else if (!strcmp(words[2],"air")) snprintf(out,cap,"> Airtime: saved=%ums projected=%ums",stats.saved_ms,stats.projected_ms);
 		else if (!strcmp(words[2],"top")) {
 			snprintf(out,cap,"> Unknown=%u full=%u",stats.unknown,stats.full);
@@ -494,7 +518,7 @@ int PacketFilter::command(ForwardFilters &f, PacketFilterPrefs &p, const char *c
 		}
 		else {
 			int reason=-1; for (unsigned i=0;i<Reasons;++i) if (!strcmp(words[2],reason_names[i])) reason=i;
-			if (reason<0) { snprintf(out,cap,"filter stats hops|rate|channel|hash|malformed|advert|path|air|sender|text|age|flow|reply|cancel|1byte|data|public|top"); return 1; }
+			if (reason<0) { snprintf(out,cap,"filter stats hops|rate|channel|hash|malformed|advert|path|air|sender|text|age|flow|reply|cancel|1byte|data|public|cap|top"); return 1; }
 			snprintf(out,cap,"> %s: drops=%u%s",words[2],stats.drops[reason],p.dryrun?" (dry-run)":"");
 			if (reason==Flow) for (unsigned i=0;i<FlowSlots;++i) if (_flows[i].key_len && _flows[i].kind==64 && _flows[i].score) append(out,cap," #%u:score=%u",i,_flows[i].score);
 			if (reason==Hops || reason==Rate) for (unsigned i=0;i<12;++i) if (stats.types[i][reason==Rate]) append(out,cap," %02u:%u",i,stats.types[i][reason==Rate]);

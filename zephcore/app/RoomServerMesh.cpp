@@ -923,6 +923,11 @@ void RoomServerMesh::formatStatsReply(char* reply) {
   StatsFormatHelper::formatCoreStats(reply, _board, *_ms, _err_flags, _mgr);
 }
 
+// ZEPHCORE: ours. Packet pool pressure.
+void RoomServerMesh::formatPoolStatsReply(char* reply) {
+  StatsFormatHelper::formatPoolStats(reply, _mgr);
+}
+
 // ZEPHCORE: ours. StatsFormatHelper over the LoRa adapter.
 void RoomServerMesh::formatRadioStatsReply(char* reply) {
   auto& radio_driver = getRadioDriver(_radio);

@@ -57,6 +57,7 @@ add_executable(zephcore_unit
   unit/sx127x_rssi_tests.cpp
   unit/radio_config_tests.cpp
   unit/antenna_stats_tests.cpp
+  unit/request_policy_tests.cpp
   unit/pingbot_tests.cpp
   ${PRODUCTION}/helpers/PingBot.cpp
   unit/websocket_poll_tests.cpp

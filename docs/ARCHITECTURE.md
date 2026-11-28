@@ -274,6 +274,31 @@ packets in the radio ring until a slot frees; the radio's "last" RSSI/SNR is wri
 `recvRaw()`, so handlers read the signal of the packet being processed. TRACE forwards only
 when the whole next-hop hash lies inside the payload.
 
+**Pool pressure**: `StaticPoolPacketManager` counts allocations refused by an empty
+pool and the lowest free-slot count since boot (`stats-pool`, USB only). The send
+queue and the pool are both 32 entries, so the queue-full eviction path is
+unreachable and carries no counter.
+
+**Radio sampling under RX power saving**: while RX duty cycling is armed, the
+noise-floor sample and the CAD probe riding on it run at 4x the configured
+`probe.interval`, at least 60 s (`rxPowerSavingMeasureIntervalMs`), so periodic
+sampling does not keep waking a radio that is meant to sleep.
+
+**Companion housekeeping**: the tick runs at `ZEPHCORE_HOUSEKEEPING_INTERVAL_MS`
+(5 s) while an app link is up, a contact dump is running or the display is lit,
+and at `ZEPHCORE_HOUSEKEEPING_IDLE_INTERVAL_MS` (30 s) otherwise; the choice is
+re-evaluated after every wake.
+
+**MQTT workers**: each broker worker checks its socket and queue every 100 ms.
+With `mqtt.batch` set (1-30 s, JSON-only `zc.uplink.batch`), a connected worker
+sleeps up to that long instead, bounded by the next keep-alive ping, and publishes
+what queued meanwhile. Removing the 100 ms check altogether needs a wake on enqueue
+(eventfd or an event the worker can wait on alongside its socket) and is not done.
+
+**Repeater request decisions** live in `helpers/RequestPolicy.h`, templated on the
+access list so host tests cover them: forwarding priority needs an admin entry,
+and a replayed login is rejected before it spends the requester's reply budget.
+
 ### 4.6 Maintenance Loop
 
 Called every ~5 seconds from the main event loop:

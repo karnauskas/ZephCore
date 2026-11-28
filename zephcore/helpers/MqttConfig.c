@@ -157,6 +157,19 @@ int mqtt_config_command(struct ObserverCreds *c, const char *command, char *out,
 	bool set = !strncmp(command, "set ", 4);
 	if (!set && strncmp(command, "get ", 4)) return 0;
 	const char *key = command + 4;
+	if (!set && !strcmp(key, "mqtt.batch")) {
+		snprintf(out, size, "> %u", (unsigned)c->batch_s);
+		return 1;
+	}
+	if (set && !strncmp(key, "mqtt.batch ", 11)) {
+		unsigned seconds;
+		if (!number(key + 11, MQTT_BATCH_MAX_S, &seconds)) {
+			snprintf(out, size, "Error: batch must be 0-%u seconds", MQTT_BATCH_MAX_S); return 1;
+		}
+		c->batch_s = (uint8_t)seconds;
+		snprintf(out, size, "OK");
+		return 2;
+	}
 	if (!set && (!strcmp(key, "mqtt.capacity") || !strcmp(key, "mqtt.slots"))) {
 		snprintf(out, size, "> %u", CONFIG_ZEPHCORE_MQTT_CONNECTIONS);
 		return 1;

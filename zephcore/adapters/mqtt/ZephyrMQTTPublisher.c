@@ -234,6 +234,22 @@ static void apply_config(struct broker *b)
 	k_mutex_unlock(&s_config_lock);
 }
 
+/* 100 ms, or with mqtt.batch set and the session up, the batch interval capped
+ * so the keep-alive ping (due at a quarter of the keep-alive left) stays on time.
+ * Messages queued meanwhile are published on the next wake. */
+static int poll_timeout_ms(struct broker *b)
+{
+	unsigned batch = s_creds ? MIN(s_creds->batch_s, MQTT_BATCH_MAX_S) : 0;
+	if (!batch || !b->connected) return 100;
+	int timeout = (int)batch * 1000;
+	int left = mqtt_keepalive_time_left(&b->client);
+	if (left >= 0) {
+		int until_ping = left - (int)b->client.keepalive * 250;
+		if (until_ping < timeout) timeout = until_ping;
+	}
+	return timeout < 100 ? 100 : timeout;
+}
+
 static void mqtt_thread_fn(void *p1, void *p2, void *p3)
 {
 	ARG_UNUSED(p2); ARG_UNUSED(p3);
@@ -294,7 +310,7 @@ static void mqtt_thread_fn(void *p1, void *p2, void *p3)
 		}
 		if (!b->open) continue;
 		struct zsock_pollfd fd = { .fd = get_sock(b), .events = ZSOCK_POLLIN };
-		int rc = zsock_poll(&fd, 1, 100);
+		int rc = zsock_poll(&fd, 1, poll_timeout_ms(b));
 		if (rc < 0 || (fd.revents & (ZSOCK_POLLERR | ZSOCK_POLLHUP | ZSOCK_POLLNVAL))) {
 			atomic_set(&b->error, rc < 0 ? -errno : -ECONNRESET);
 			stop_broker(b); continue;

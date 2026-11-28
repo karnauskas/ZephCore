@@ -24,6 +24,13 @@ public:
 		);
 	}
 
+	static void formatPoolStats(char* reply, mesh::PacketManager* mgr) {
+		mesh::PoolStats s;
+		mgr->getPoolStats(s);
+		sprintf(reply, "{\"free\":%u,\"min_free\":%u,\"alloc_fail\":%u}",
+		    (unsigned)s.free_now, (unsigned)s.min_free, (unsigned)s.alloc_fail);
+	}
+
 	template<typename RadioDriverType>
 	static void formatRadioStats(char* reply,
 				    mesh::Radio* radio,

@@ -77,6 +77,11 @@ class PacketFilterRuleJson : public ConfigSerializer {
 	void structure() override { def("pattern",_r.pattern,sizeof(_r.pattern)); def("seconds",_r.seconds); def("probability",_r.probability); }
 public: explicit PacketFilterRuleJson(PacketFilterRule &r):_r(r) {}
 };
+class PacketFilterCapJson : public ConfigSerializer {
+	PacketFilterCap &_c;
+	void structure() override { def("limit",_c.limit); def("seconds",_c.seconds); }
+public: explicit PacketFilterCapJson(PacketFilterCap &c):_c(c) {}
+};
 class PacketFilterPrefixJson : public ConfigSerializer {
 	PacketFilterPrefix &_p;
 	void structure() override { def("bytes",(void *)_p.bytes,sizeof(_p.bytes)); def("length",_p.length); }
@@ -95,6 +100,7 @@ class PacketFilterJson : public ConfigSerializer {
 		def("flow_threshold",_p.flow_threshold); def("flow_interval",_p.flow_interval); def("flow_decay",_p.flow_decay);
 		char key[16];
 		for (unsigned i=0;i<12;++i) { snprintf(key,sizeof(key),"rate%u",i); PacketFilterRateJson r(_p.rates[i]); def(key,r); }
+		for (unsigned i=0;i<12;++i) { snprintf(key,sizeof(key),"cap%u",i); PacketFilterCapJson c(_p.caps[i]); def(key,c); }
 		for (unsigned i=0;i<16;++i) { snprintf(key,sizeof(key),"channel%u",i); def(key,_p.channels[i],sizeof(_p.channels[i])); }
 		for (unsigned i=0;i<4;++i) { snprintf(key,sizeof(key),"watch%u",i); def(key,_p.watch[i],sizeof(_p.watch[i])); }
 		for (unsigned i=0;i<8;++i) {

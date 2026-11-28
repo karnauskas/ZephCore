@@ -139,6 +139,21 @@ while the packet pool is full.
 LEDs are off by default on new devices and after `set leds default`; turn them on
 with `set leds on`. Devices that already saved an LED setting keep it.
 
+## Power and resilience
+
+- `set mqtt.batch <seconds>` (observer and repeater uplink, default 0) lets the
+  MQTT worker sleep between publishes so WiFi can power-save; packets reach the
+  collector up to that many seconds late. Watch `dropped` in `get mqtt.status`.
+- With RX power saving armed, the radio's periodic noise-floor sample now runs at
+  a quarter of the usual rate (at least once a minute).
+- Companions without an app connected, a contact dump running or a lit display
+  now wake every 30 seconds for housekeeping instead of every 5.
+- `stats-pool` (USB) shows packet-pool free slots, the low-water mark and refused
+  allocations.
+- `filter cap <type> <limit> <seconds>` adds an optional emergency ceiling per
+  packet type for floods of spoofed sources (off by default), and a full filter
+  table now makes room for new sources by reusing one-off ones.
+
 ## One forwarding filter
 
 The `filter 1byte|data|public` switches and the advanced forwarding rules are now

@@ -4,6 +4,10 @@ extern "C" int test_mqtt_single(void);
 TEST(mqtt_worker, "UNIT-MQTT-001", "Single MQTT worker publishes and clears its session after a publish failure") {
 	CHECK(test_mqtt_single());
 }
+extern "C" int test_mqtt_batch(void);
+TEST(mqtt_batch_wake, "UNIT-MQTT-021", "With mqtt.batch set a connected worker sleeps up to the batch interval and still publishes") {
+	CHECK(test_mqtt_batch());
+}
 #include "MqttAuth.h"
 #include <mesh/Identity.h>
 

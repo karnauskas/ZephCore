@@ -193,6 +193,11 @@
       "source": "tests/unit/dispatcher_tests.cpp"
     },
     {
+      "id": "UNIT-DISPATCH-021",
+      "name": "Pool statistics record allocation failures and the low-water mark",
+      "source": "tests/unit/dispatcher_tests.cpp"
+    },
+    {
       "id": "UNIT-IDENTITY-001",
       "name": "RFC8032 Ed25519 public keys and exact signatures",
       "source": "tests/unit/identity_tests.cpp"
@@ -1013,6 +1018,11 @@
       "source": "tests/unit/rxps_tests.cpp"
     },
     {
+      "id": "UNIT-RXPS-005",
+      "name": "Noise floor sampling stretches to 4x and at least 60 s only while RX duty cycling is armed",
+      "source": "tests/unit/rxps_tests.cpp"
+    },
+    {
       "id": "UNIT-PJSON-022",
       "name": "RX power saving settings round trip without changing legacy preferences and retain remote authorization",
       "source": "tests/unit/prefs_json_tests.cpp"
@@ -1209,6 +1219,31 @@
       "source": "tests/unit/packet_filter_tests.cpp"
     },
     {
+      "id": "UNIT-PFILTER-024",
+      "name": "A full rate table reuses the oldest one-off source but never limit-one state or active sources",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-025",
+      "name": "Emergency type caps apply after per-source rules persist and count identically in dry run",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-REQUEST-001",
+      "name": "Forwarding priority needs an admin entry and never comes from a guest or a direct route",
+      "source": "tests/unit/request_policy_tests.cpp"
+    },
+    {
+      "id": "UNIT-REQUEST-002",
+      "name": "ANON_REQ priority matches the full sender key of an admin, not a one-byte prefix",
+      "source": "tests/unit/request_policy_tests.cpp"
+    },
+    {
+      "id": "UNIT-REQUEST-003",
+      "name": "Only a replayed login from a known requester skips the reply budget",
+      "source": "tests/unit/request_policy_tests.cpp"
+    },
+    {
       "id": "UNIT-CONFIGUI-001",
       "name": "Configurator ADC values round trip as numbers while diagnostics remain separate",
       "source": "tests/unit/configurator_tests.cpp"
@@ -1247,6 +1282,16 @@
       "id": "UNIT-MQTT-020",
       "name": "Repeater uplink can start from a selected preset without a legacy broker host",
       "source": "tests/unit/mqtt_config_tests.cpp"
+    },
+    {
+      "id": "UNIT-MQTT-021",
+      "name": "With mqtt.batch set a connected worker sleeps up to the batch interval and still publishes",
+      "source": "tests/unit/mqtt_tests.cpp"
+    },
+    {
+      "id": "UNIT-MQTT-022",
+      "name": "MQTT batch setting validates its range persists in prefs.json and leaves slots untouched",
+      "source": "tests/unit/prefs_json_tests.cpp"
     }
   ]
 }

@@ -113,3 +113,11 @@ TEST(rxps_adapter, "UNIT-RXPS-004", "Production RX adapter reports arm failures 
     CHECK(radio._rxps_error == -ERANGE && !radio._rxps_armed);
     radio._tx_active = 1; unsigned cancels = d.cancels; radio.applyRxPowerSaving(); CHECK(d.cancels == int(cancels));
 }
+
+TEST(rxps_measure_interval, "UNIT-RXPS-005", "Noise floor sampling stretches to 4x and at least 60 s only while RX duty cycling is armed") {
+    CHECK(rxPowerSavingMeasureIntervalMs(15000, false) == 15000);
+    CHECK(rxPowerSavingMeasureIntervalMs(15000, true) == 60000);
+    CHECK(rxPowerSavingMeasureIntervalMs(30000, true) == 120000);
+    CHECK(rxPowerSavingMeasureIntervalMs(1000, true) == 60000);
+    CHECK(rxPowerSavingMeasureIntervalMs(UINT32_MAX / 2, true) == UINT32_MAX);
+}

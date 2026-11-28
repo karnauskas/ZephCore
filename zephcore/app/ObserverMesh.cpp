@@ -335,17 +335,18 @@ bool ObserverMesh::handleCLI(const char *command, char *reply, int reply_size)
 	const bool mqtt_update = !strncmp(command, "set mqtt", 8) && command[8] >= '1' &&
 		command[8] < '1' + CONFIG_ZEPHCORE_MQTT_CONNECTIONS;
 	MqttSlot previous{};
-	uint8_t configured = _creds->mqtt_configured;
+	uint8_t configured = _creds->mqtt_configured, batch = _creds->batch_s;
 	if (mqtt_update) previous = _creds->slots[command[8] - '1'];
 	int mqtt_command = mqtt_config_command(_creds, command, reply, reply_size);
 	if (mqtt_command) {
 		if (mqtt_command == 2) {
 			if (!observer_creds_save(_creds, _store->getBasePath(), &_prefs)) {
-				_creds->slots[command[8] - '1'] = previous;
+				if (mqtt_update) _creds->slots[command[8] - '1'] = previous;
 				_creds->mqtt_configured = configured;
+				_creds->batch_s = batch;
 				snprintf(reply, reply_size, "Error: setting not persisted; change rolled back");
 			}
-			else if (!strstr(command, ".filter")) mqtt_publisher_reconnect_slot(command[8] - '1');
+			else if (mqtt_update && !strstr(command, ".filter")) mqtt_publisher_reconnect_slot(command[8] - '1');
 		}
 		return false;
 	}
