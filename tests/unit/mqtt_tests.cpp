@@ -93,6 +93,12 @@ TEST(mqtt_full_status, "UNIT-MQTT-009", "MQTT full status includes signed noise 
 	CHECK(strstr(json, "\"tx_air_secs\":0") != nullptr);
 	CHECK(strstr(json, "\"rx_air_secs\":42") != nullptr);
 	CHECK(strstr(json, "\"recv_errors\":3") != nullptr);
+	CHECK(strstr(json, "\"client_version\":\"zephcoretomqtt/1.1\",") != nullptr);
+	status.client_version = "zephcoretomqtt/1.1/1.18.2-zephcore-7dc38e3f-dirty";
+	size = meshcore_build_status_json(json, sizeof(json), &status);
+	CHECK(size > 0 && size < (int)sizeof(json));
+	CHECK(strstr(json, "\"client_version\":\"zephcoretomqtt/1.1/1.18.2-zephcore-7dc38e3f-dirty\",") != nullptr);
+	CHECK(strstr(json, "\"firmware_version\":\"test\",") != nullptr && strstr(json, "\"repeat\":\"off\"") != nullptr);
 }
 
 extern "C" int test_mqtt_multiple(void);

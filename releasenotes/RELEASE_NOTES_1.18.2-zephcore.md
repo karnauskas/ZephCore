@@ -16,6 +16,8 @@ Repeater uplink USB help now lists MQTT presets and collector settings.
 Repeater, observer, room-server and KISS-modem builds no longer print Kconfig
 warnings about Bluetooth settings; Bluetooth settings now load only for BLE
 companions. Board ports set the BLE model name with `CONFIG_ZEPHCORE_BLE_MODEL`.
+MQTT status messages now report the firmware build in `client_version`, e.g.
+`zephcoretomqtt/1.1/1.18.2-zephcore-7dc38e3f` (`-dirty` for an uncommitted build).
 Observers and repeater uplinks now include their name in the MQTT offline
 message. CoreScope no longer replaces the node's name with its public key after
 a disconnect.
@@ -170,6 +172,11 @@ reply limits default to `0`, which means off (`filter hops <type> 0` used to blo
 that type). If advanced filtering was off before the upgrade, its saved rule values
 are cleared. If it was on, they are kept; if dry-run was also on, `data` now only
 counts until you run `filter dryrun off`.
+
+The `#wardriving` policy is now part of the forwarding filter: use
+`filter wardriving allow|scoped|block` (`set wardriving` still works). It now also
+applies to off-grid companions, appears in `filter` and `filter stats wardriving`,
+and follows `filter off`, `filter dryrun` and `filter reset`. Saved settings carry over.
 
 ACL forwarding priority now applies only to admins and no longer bypasses rate,
 channel or content rules. Replayed logins and requests no longer use up a client's

@@ -1055,16 +1055,24 @@ Changes apply immediately without changing the region table or packet scope.
 `repeat off`, `flood.max`, `flood.max.advert`, duplicate suppression, loop detection
 and normal direct routing still apply. Room servers remain non-forwarding.
 
-### Wardriving channel forwarding (repeater only)
+### Wardriving channel forwarding (repeater and off-grid companion)
 
-`get wardriving` reports the policy. `set wardriving allow` (or `default`) forwards
-public `#wardriving` floods normally; `set wardriving scoped` blocks its unscoped
-floods; `set wardriving block` blocks all its floods. Changes apply immediately and
-persist in `prefs.json` (`zc.wardriving`). Default: `allow`.
+A forwarding filter rule. `filter wardriving` reports the policy;
+`filter wardriving allow` (or `default`) forwards public `#wardriving` floods
+normally; `filter wardriving scoped` blocks its unscoped floods; `filter wardriving
+block` blocks all its floods. `get wardriving` / `set wardriving <mode>` remain as
+aliases. Changes apply immediately and persist in `prefs.json` (`zc.wardriving`,
+now saved by companions too). Default: `allow`.
 
-Plain floods and transport floods with first code `0` are unscoped. Channel
-identification requires successful MAC verification/decryption with the public
-hashtag key, so unrelated channels sharing its one-byte hash are unaffected.
+As a filter rule it follows the master switch (`filter off` stops it), dry-run
+(counted, not dropped), `filter reset` (back to `allow`), and reports drops in
+`filter stats wardriving` and the `filter` summary. ACL priority does not exempt
+it. Images built without `CONFIG_ZEPHCORE_PACKET_FILTER` keep the saved value but
+do not enforce it.
+
+Plain floods and transport floods with first code `0` are unscoped. The channel is
+identified by its hash byte `0x81` and the MAC verified with the public hashtag key,
+without decrypting, so unrelated channels sharing its one-byte hash are unaffected.
 Both group text and group data are covered. Direct routing is unchanged.
 `repeat.all` does not bypass this channel policy; normal region and hop filters
 still apply to permitted traffic.
@@ -1169,6 +1177,7 @@ The top-level `help` command describes these controls too.
 | `filter on`, `filter off` | Master switch for every rule (default on) |
 | `filter dryrun [on\|off]` | Evaluate every rule's decisions and projected airtime without dropping |
 | `filter 1byte\|data\|public [on\|off]` | SaveMeshcore switches, described above |
+| `filter wardriving [allow\|scoped\|block]` | `#wardriving` flood policy, described above |
 | `filter hops [type [max]]` | Query all/one hop ceiling, or set it (1–64; 0 = no ceiling, the default) |
 | `filter rate [type [limit seconds [soft]]]` | Query all/one source/pair budget or set it; zero limit disables |
 | `filter hash [1\|2\|3]` | Minimum flood path hash width |

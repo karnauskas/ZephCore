@@ -1069,7 +1069,7 @@ Autonomous operation features:
 - **Permission levels**: GUEST(0), READ_ONLY(1), READ_WRITE(2), ADMIN(3)
 - **Region filtering**: `RegionMap` with transport key matching per flood packet. Un-scoped floods (`mesh::isUnscopedFlood()`: plain floods, and transport floods with code 0 as upstream 1.18.0) go to the wildcard `*`, whose deny-flood flag and `flood.max.unscoped` apply to both, as upstream since `bd882a2a` (LLD 02 sections 16-17)
 - **Scope bypass**: repeater-only `set repeat.all on` (default off, JSON-only `zc.repeat_all`) ignores region/wildcard deny flags, unknown scopes and the unscoped-specific hop ceiling while forwarding. General/advert hop ceilings, forwarding disable, duplicate suppression, loop detection and direct routing still apply; received scope metadata and outgoing packet scopes are preserved. Room servers never forward.
-- **Wardriving forwarding**: repeater-only `set wardriving allow|scoped|block` (default allow, JSON-only `zc.wardriving`) filters public `#wardriving` text/data floods after channel authentication in `onGroupDataRecv`, before flood routing. Scoped mode denies plain and code-0 transport floods; block denies all floods for that key. Other keys, including hash collisions, and direct routing are unaffected. `repeat.all` does not bypass it. One preference byte (alignment-dependent), a 33-byte constant channel, and existing group-decryption stack buffers; no heap or new persistent legacy fields.
+- **Wardriving forwarding**: a rule of the shared forwarding filter (`helpers/PacketFilter`), so repeaters and off-grid companions both apply it. `filter wardriving allow|scoped|block` (alias `set wardriving`; default allow; `ForwardFilters::wardriving`, JSON-only `zc.wardriving` in both roles) drops public `#wardriving` text/data floods identified by hash `0x81` and a MAC check with the hashtag key, without decryption. Scoped mode denies plain and code-0 transport floods; block denies all floods for that key. Other keys, including hash collisions, and direct routing are unaffected. It follows the filter's master switch, dry-run, reset and statistics, and ACL priority does not exempt it; `repeat.all` does not bypass it. One preference byte and a 33-byte constant channel; no heap or new persistent legacy fields.
 - **Rate limiting**: 4 requests per 120s (discovery), 4 per 180s (anonymous), 4 failed logins per 180s: after the fourth no password is checked, the right one included, until the window ends (`RateLimiter::blocked()`). An empty stored admin password matches no login
 - **Default advert intervals**: `advert.interval` and `flood.advert.interval` both default to `0`, disabling periodic local and flood advertisements. Saved nonzero intervals remain unchanged.
 - **Startup advert**: Repeaters and room servers send self-adverts on request or when a configured advert timer expires.
@@ -1725,7 +1725,10 @@ nested in another repository does not inherit its parent's revision.
 `FIRMWARE_VERSION`, the companion protocol's 20-byte version field, BLE DIS and
 release/catalog version remain unchanged. MQTT status `firmware_version` includes
 the same revision, for both observers and repeater uplinks (for example,
-`1.18.2-zephcore (12345678-dirty)`). The revision and full version have C accessors
+`1.18.2-zephcore (12345678-dirty)`), and `client_version` is
+`zephcoretomqtt/1.1/<FIRMWARE_VERSION>-<revision>` (for example,
+`zephcoretomqtt/1.1/1.18.2-zephcore-12345678-dirty`) from the same generated revision.
+The revision, full version and client version have C accessors
 in `helpers/BuildRevision.h` shared by the CLI and MQTT status producers. Git metadata queries
 read the application repository only; no Zephyr source is modified by this step.
 

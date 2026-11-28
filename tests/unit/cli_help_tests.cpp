@@ -48,7 +48,10 @@ TEST(cli_help_roles, "UNIT-CLIHELP-001", "Help selects role commands features an
 	companion.features = Wifi | AutoShutdown;
 	CHECK(contains(companion, "wifi.enabled"));
 	CHECK(contains(companion, "autoshutdown"));
-	CHECK(contains(repeater, "wardriving"));
+	CHECK(!contains(repeater, "wardriving"));
+	repeater.features = Filtering;
+	CHECK(contains(repeater, "filter wardriving"));
+	repeater.features = 0;
 	CHECK(contains(repeater, "setperm"));
 	CHECK(!contains(repeater, "room.post"));
 	CHECK(!contains(repeater, "uplink.enable"));

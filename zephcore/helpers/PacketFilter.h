@@ -42,7 +42,7 @@ public:
 #else
 	static constexpr unsigned AdvertSlots=64;
 #endif
-	enum Reason { Hops, Rate, Channel, Hash, Malformed, Advert, Path, Sender, Text, Age, Flow, Reply, Duplicate, OneByte, Data, Public, Cap, Reasons };
+	enum Reason { Hops, Rate, Channel, Hash, Malformed, Advert, Path, Sender, Text, Age, Flow, Reply, Duplicate, OneByte, Data, Public, Cap, Wardriving, Reasons };
 	struct Counters {
 		uint32_t drops[Reasons]{}, types[12][2]{}, saved_ms = 0, projected_ms = 0;
 		uint32_t channels[16]{}, paths[8]{}, senders[8]{}, texts[8]{}, sender_pass[8]{}, text_pass[8]{};

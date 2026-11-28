@@ -1270,11 +1270,13 @@ void CommonCLI::handleGetCmd(uint32_t sender_timestamp, const char* command, cha
 		snprintf(reply, CLI_REPLY_SIZE, "> %s, %u refused", _prefs->twin_guard ? "on" : "off",
 			 (unsigned)_callbacks->getTwinsRefused());
 #endif
-#ifdef CONFIG_ZEPHCORE_ROLE_REPEATER
-	// ZEPHCORE: public wardriving channel policy.
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+	// ZEPHCORE: alias of `filter wardriving`.
 	} else if (strcmp(config, "wardriving") == 0) {
-		snprintf(reply, CLI_REPLY_SIZE, "> %s", _prefs->wardriving == 2 ? "block" :
-			_prefs->wardriving == 1 ? "scoped" : "allow");
+		snprintf(reply, CLI_REPLY_SIZE, "> %s", _prefs->forward_filters.wardriving == 2 ? "block" :
+			_prefs->forward_filters.wardriving == 1 ? "scoped" : "allow");
+#endif
+#ifdef CONFIG_ZEPHCORE_ROLE_REPEATER
 	} else if (strcmp(config, "repeat.all") == 0) {
 		snprintf(reply, CLI_REPLY_SIZE, "> %s", _prefs->repeat_all ? "on" : "off");
 #endif
@@ -1786,8 +1788,8 @@ void CommonCLI::handleSetCmd(uint32_t sender_timestamp, const char* command, cha
 			strcpy(reply, "Error: must be on, off or default");
 		}
 #endif
-#ifdef CONFIG_ZEPHCORE_ROLE_REPEATER
-	// ZEPHCORE: public wardriving channel policy.
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+	// ZEPHCORE: alias of `filter wardriving`.
 	} else if (memcmp(config, "wardriving ", 11) == 0) {
 		const char *value = config + 11;
 		int mode = strcmp(value, "allow") == 0 || strcmp(value, "default") == 0 ? 0 :
@@ -1795,10 +1797,12 @@ void CommonCLI::handleSetCmd(uint32_t sender_timestamp, const char* command, cha
 		if (mode < 0) {
 			strcpy(reply, "Error: must be allow, scoped, block or default");
 		} else {
-			_prefs->wardriving = (uint8_t)mode;
+			_prefs->forward_filters.wardriving = (uint8_t)mode;
 			savePrefs();
 			strcpy(reply, "OK");
 		}
+#endif
+#ifdef CONFIG_ZEPHCORE_ROLE_REPEATER
 	} else if (memcmp(config, "repeat.all ", 11) == 0) {
 		int on = cliOnOff(&config[11], cliDefaults()->repeat_all);
 		if (on < 0) {

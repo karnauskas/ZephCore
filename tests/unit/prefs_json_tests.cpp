@@ -352,25 +352,28 @@ TEST(pjson_repeat_all, "UNIT-PJSON-011", "Repeat all is opt-in and persists in s
 	CHECK(loaded.repeat_all == 0);
 }
 
-TEST(pjson_wardriving, "UNIT-PJSON-019", "Wardriving policy defaults allow and persists only in server JSON") {
+TEST(pjson_wardriving, "UNIT-PJSON-019", "Wardriving policy defaults allow and persists in both JSON roles under the same key") {
 	NodePrefs p = defaults();
-	CHECK(p.wardriving == 0);
+	CHECK(p.forward_filters.wardriving == 0);
 	std::string legacy = serverBytes(p);
 	for (uint8_t mode : {1, 2}) {
-		p.wardriving = mode;
+		p.forward_filters.wardriving = mode;
 		CHECK(serverBytes(p) == legacy);
-		MemStream companion;
-		CHECK(companionPrefsToJson(p, companion));
-		CHECK(companion.data.find("wardriving") == std::string::npos);
-		MemStream out;
-		CHECK(serverPrefsToJson(p, out));
-		NodePrefs loaded = defaults();
-		CHECK(serverPrefsFromJson(loaded, out));
-		CHECK(loaded.wardriving == mode);
+		for (bool server : {false, true}) {
+			MemStream out;
+			CHECK(server ? serverPrefsToJson(p, out) : companionPrefsToJson(p, out));
+			CHECK(out.data.find("wardriving") != std::string::npos);
+			NodePrefs loaded = defaults();
+			CHECK(server ? serverPrefsFromJson(loaded, out) : companionPrefsFromJson(loaded, out));
+			CHECK(loaded.forward_filters.wardriving == mode);
+		}
 	}
+	MemStream old("{zc:{wardriving:2}}");
+	NodePrefs upgraded = defaults();
+	CHECK(serverPrefsFromJson(upgraded, old) && upgraded.forward_filters.wardriving == 2);
 	MemStream bad("{zc:{wardriving:3}}");
 	CHECK(serverPrefsFromJson(p, bad));
-	CHECK(p.wardriving == 0);
+	CHECK(p.forward_filters.wardriving == 0);
 }
 
 TEST(pjson_mqtt, "UNIT-PJSON-020", "MQTT credentials and independent slots round trip in prefs.json without changing legacy codecs") {

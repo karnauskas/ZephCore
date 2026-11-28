@@ -1,6 +1,7 @@
 #include "test.h"
 #include <RoutingPolicy.h>
 #include <WardrivingPolicy.h>
+#include <PacketFilter.h>
 #include <OffgridPolicy.h>
 #include <RateLimiter.h>
 #include <mesh/Maintenance.h>
@@ -158,20 +159,25 @@ TEST(repeat_all_limits, "UNIT-POLICY-004", "Repeat all bypasses unscoped ceiling
 }
 
 TEST(wardriving_policy, "UNIT-POLICY-006", "Wardriving modes filter authenticated channel floods by scope") {
-	Packet p{};
+	PacketFilter f; PacketFilterPrefs prefs; packetFilterDefaults(prefs);
+	Packet p; p.path_len = 0; p.payload_len = 19;
+	p.payload[0] = wardrivingChannel().hash[0]; p.payload[1] = 0x19; p.payload[2] = 0x64;  // HMAC-SHA256 tag, Python
+	for (int i = 0; i < 16; ++i) p.payload[3 + i] = i;
+	auto allowed = [&](uint8_t mode) { return f.allow(p, ForwardFilters{0, 0, 0, mode}, prefs, 0, 0, 100, false, 0); };
 	for (uint8_t type : {PAYLOAD_TYPE_GRP_TXT, PAYLOAD_TYPE_GRP_DATA}) {
 		for (uint8_t route : {ROUTE_TYPE_FLOOD, ROUTE_TYPE_TRANSPORT_FLOOD, ROUTE_TYPE_DIRECT, ROUTE_TYPE_TRANSPORT_DIRECT}) {
 			p.header = route | (type << 2);
 			for (uint16_t code : {0, 1, 65535}) {
 				p.transport_codes[0] = code;
 				p.transport_codes[1] = 123;
-				CHECK(!blockWardriving(0, p, wardrivingChannel()));
-				CHECK(blockWardriving(1, p, wardrivingChannel()) == isUnscopedFlood(&p));
-				CHECK(blockWardriving(2, p, wardrivingChannel()) == p.isRouteFlood());
-				auto collision = wardrivingChannel();
-				collision.secret[0] ^= 1;
-				CHECK(!blockWardriving(2, p, collision));
+				CHECK(allowed(0));
+				CHECK(allowed(1) == !isUnscopedFlood(&p));
+				CHECK(allowed(2) == !p.isRouteFlood());
+				p.payload[1] ^= 1;  // another channel sharing the hash byte
+				CHECK(allowed(2));
+				p.payload[1] ^= 1;
 			}
 		}
 	}
+	CHECK(f.stats.drops[PacketFilter::Wardriving] > 0);
 }

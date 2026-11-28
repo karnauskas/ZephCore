@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "PacketFilter.h"
+#include "WardrivingPolicy.h"
+#include "RoutingPolicy.h"
 #include <mesh/Utils.h>
 #include <stdio.h>
 #include <string.h>
@@ -7,7 +9,8 @@
 #include <limits.h>
 
 namespace {
-const char *reason_names[]={"hops","rate","channel","hash","malformed","advert","path","sender","text","age","flow","reply","cancel","1byte","data","public","cap"};
+const char *reason_names[]={"hops","rate","channel","hash","malformed","advert","path","sender","text","age","flow","reply","cancel","1byte","data","public","cap","wardriving"};
+const char *wardriving_modes[]={"allow","scoped","block"};
 const char *switch_names[]={"1byte","data","public"};
 void increment(uint32_t &value, uint32_t n = 1) { value = n > UINT32_MAX - value ? UINT32_MAX : value + n; }
 uint32_t hash(const uint8_t *p, size_t n) { uint32_t h = 2166136261u; while (n--) h = (h ^ *p++) * 16777619u; return h; }
@@ -85,7 +88,7 @@ void packetFilterDefaults(PacketFilterPrefs &p)
 	for (auto &r : p.rates) r = {0,60,0,0};
 	for (auto &c : p.caps) c = {0,60};
 }
-void forwardFilterDefaults(ForwardFilters &f) { f = {0,1,0}; }
+void forwardFilterDefaults(ForwardFilters &f) { f = {0,1,0,0}; }
 void packetFilterMigrate(PacketFilterPrefs &p)
 {
 	// Advanced rules saved while disabled were never enforced; enabled ones keep their values.
@@ -188,6 +191,12 @@ bool PacketFilter::allow(const mesh::Packet &packet, const ForwardFilters &switc
 		};
 		if (mesh::Utils::verifyMAC(public_key, packet.payload + 1, packet.payload_len - 1)) return drop(Public,p,airtime);
 	}
+	// #wardriving floods: all of them (block) or only unscoped ones (scoped), by hash and MAC.
+	if (switches.wardriving && packet.isRouteFlood() && (type == PAYLOAD_TYPE_GRP_TXT || type == PAYLOAD_TYPE_GRP_DATA) &&
+	    packet.payload_len >= 1 + CIPHER_MAC_SIZE + CIPHER_BLOCK_SIZE && packet.payload_len <= sizeof(packet.payload) &&
+	    packet.payload[0] == wardrivingChannel().hash[0] && (switches.wardriving == 2 || mesh::isUnscopedFlood(&packet)) &&
+	    mesh::Utils::verifyMAC(wardrivingChannel().secret, packet.payload + 1, packet.payload_len - 1))
+		return drop(Wardriving,p,airtime);
 	if (!packet.isRouteFlood()) return true;
 	if (!mesh::Packet::isValidPathLen(packet.path_len) || packet.payload_len > sizeof(packet.payload)) return drop(Malformed,p,airtime);
 	if (type >= 12) return true;
@@ -350,6 +359,7 @@ void PacketFilter::summary(const ForwardFilters &f, const PacketFilterPrefs &p, 
 	if (p.flow) append(out,cap," flow");
 	if (p.reply_limit) append(out,cap," reply:%u/%us",p.reply_limit,p.reply_seconds);
 	if (p.cancel_duplicates) append(out,cap," cancel");
+	if (f.wardriving) append(out,cap," wardriving:%s",wardriving_modes[f.wardriving]);
 	if (strlen(out)==empty) append(out,cap," none");
 	bool first=true;
 	for (unsigned i=0;i<Reasons;++i) if (stats.drops[i]) { append(out,cap,"%s%s:%u",first?", drops: ":" ",reason_names[i],stats.drops[i]); first=false; }
@@ -377,7 +387,7 @@ int PacketFilter::command(ForwardFilters &f, PacketFilterPrefs &p, const char *c
 	auto ok=[&]() { snprintf(out,cap,"> Filter: OK"); return 2; };
 	if (!strcmp(op,"capacity") && n==2) { snprintf(out,cap,"> flow_reply=%u advert=%u",FlowSlots,AdvertSlots); return 1; }
 	if (!strcmp(op,"help")) {
-		snprintf(out,cap,"filter on|off|reset|status|dryrun|1byte|data|public|types|count|stats|hops|rate|cap|channel|hash|malformed|advert|path|sender|text|watch|age|flow|reply|cancel"); return 1;
+		snprintf(out,cap,"filter on|off|reset|status|dryrun|1byte|data|public|wardriving|types|count|stats|hops|rate|cap|channel|hash|malformed|advert|path|sender|text|watch|age|flow|reply|cancel"); return 1;
 	}
 	if (n==2 && (!strcmp(op,"on") || !strcmp(op,"off"))) { p.enabled=!strcmp(op,"on"); snprintf(out,cap,"> Filter: %s",p.enabled?"on":"off"); return 2; }
 	if (n==2 && !strcmp(op,"reset")) { packetFilterDefaults(p); forwardFilterDefaults(f); snprintf(out,cap,"> Filter: preferences reset"); return 2; }
@@ -386,6 +396,14 @@ int PacketFilter::command(ForwardFilters &f, PacketFilterPrefs &p, const char *c
 		if (n==2) { snprintf(out,cap,"> Filter: %s %s",!strcmp(op,"dryrun")?"dry-run":op,v?"on":"off"); return 1; }
 		if (n!=3 || (strcmp(words[2],"on") && strcmp(words[2],"off"))) return error();
 		v=!strcmp(words[2],"on"); snprintf(out,cap,"> Filter: %s %s",!strcmp(op,"dryrun")?"dry-run":!strcmp(op,"malformed")?"malformed scan":op,v?"on":"off"); return 2;
+	}
+	if (!strcmp(op,"wardriving")) {
+		if (n==2) { snprintf(out,cap,"> filter wardriving %s",wardriving_modes[f.wardriving]); return 1; }
+		for (uint8_t m=0;m<3;++m) if (n==3 && (!strcmp(words[2],wardriving_modes[m]) || (!m && !strcmp(words[2],"default")))) {
+			bool changed = f.wardriving != m; f.wardriving = m;
+			snprintf(out,cap,"> filter wardriving %s",wardriving_modes[m]); return changed ? 2 : 1;
+		}
+		snprintf(out,cap,"Error: must be allow, scoped, block or default"); return 1;
 	}
 	if (!strcmp(op,"types")) { snprintf(out,cap,"0 REQ,1 RESPONSE,2 TXT_MSG,3 ACK,4 ADVERT,5 GRP_TXT,6 GRP_DATA,7 ANON_REQ,8 PATH,9 TRACE,10 MULTIPART,11 CONTROL"); return 1; }
 	if (!strcmp(op,"hops") || !strcmp(op,"rate")) {
@@ -502,7 +520,7 @@ int PacketFilter::command(ForwardFilters &f, PacketFilterPrefs &p, const char *c
 	}
 	if (!strcmp(op,"count") || !strcmp(op,"stats")) {
 		if (!strcmp(op,"count")) { for (unsigned i=0;i<12;++i) if (stats.types[i][0] || stats.types[i][1]) append(out,cap,"%02u:%u,%u ",i,stats.types[i][0],stats.types[i][1]); }
-		else if (n!=3) { snprintf(out,cap,"filter stats hops|rate|channel|hash|malformed|advert|path|air|sender|text|age|flow|reply|cancel|1byte|data|public|cap|top"); return 1; }
+		else if (n!=3) { snprintf(out,cap,"filter stats hops|rate|channel|hash|malformed|advert|path|air|sender|text|age|flow|reply|cancel|1byte|data|public|cap|wardriving|top"); return 1; }
 		else if (!strcmp(words[2],"air")) snprintf(out,cap,"> Airtime: saved=%ums projected=%ums",stats.saved_ms,stats.projected_ms);
 		else if (!strcmp(words[2],"top")) {
 			snprintf(out,cap,"> Unknown=%u full=%u",stats.unknown,stats.full);
@@ -518,7 +536,7 @@ int PacketFilter::command(ForwardFilters &f, PacketFilterPrefs &p, const char *c
 		}
 		else {
 			int reason=-1; for (unsigned i=0;i<Reasons;++i) if (!strcmp(words[2],reason_names[i])) reason=i;
-			if (reason<0) { snprintf(out,cap,"filter stats hops|rate|channel|hash|malformed|advert|path|air|sender|text|age|flow|reply|cancel|1byte|data|public|cap|top"); return 1; }
+			if (reason<0) { snprintf(out,cap,"filter stats hops|rate|channel|hash|malformed|advert|path|air|sender|text|age|flow|reply|cancel|1byte|data|public|cap|wardriving|top"); return 1; }
 			snprintf(out,cap,"> %s: drops=%u%s",words[2],stats.drops[reason],p.dryrun?" (dry-run)":"");
 			if (reason==Flow) for (unsigned i=0;i<FlowSlots;++i) if (_flows[i].key_len && _flows[i].kind==64 && _flows[i].score) append(out,cap," #%u:score=%u",i,_flows[i].score);
 			if (reason==Hops || reason==Rate) for (unsigned i=0;i<12;++i) if (stats.types[i][reason==Rate]) append(out,cap," %02u:%u",i,stats.types[i][reason==Rate]);

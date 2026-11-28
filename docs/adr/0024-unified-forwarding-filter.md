@@ -44,6 +44,11 @@ A file without `zc.packet_filter.on` predates this decision. Its
 
 The `enabled` key is no longer written. Binary codecs are unchanged.
 
+Amended 2026-11-28: the `#wardriving` policy is a rule of this filter too
+(`filter wardriving`, alias `set wardriving`), stored beside the switches in
+`ForwardFilters` under its existing key `zc.wardriving`, now saved by companions
+as well. It is checked with the switches, before any priority exemption.
+
 ## Consequences
 
 Bare `filter` and `filter status` print one summary that starts
