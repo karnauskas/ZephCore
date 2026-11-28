@@ -172,6 +172,7 @@ public:
   // are processed immediately; the adaptive contention window replaces upstream's
   // score-based RX delay. Instead, schedule access:
   virtual uint32_t getOutboundSchedule(int i) const = 0;
+  virtual uint8_t getOutboundPriority(int i) const = 0;
   virtual uint8_t peekNextOutboundPriority(uint32_t now) const = 0;
   // ZEPHCORE: puts back a packet just taken by getNextOutbound() that could not
   // be sent (LBT refusal, final RX gate), ahead of its equal-priority peers so it
@@ -272,7 +273,7 @@ protected:
   virtual uint32_t getDutyCycleWindowMs() const { return 3600000; }
 
   // ZEPHCORE: duty cycle as a percentage (upstream: getAirtimeBudgetFactor);
-  // admin packets are exempt from the budget gate.
+  // admin packets this node created are exempt from the budget gate.
   virtual uint8_t getDutyCyclePercent() const;
   static bool isAdminPacket(const Packet* pkt);
   // How long the driver's LBT may refuse every transmit before we conclude the
@@ -366,7 +367,7 @@ private:
   // ZEPHCORE: percentage budget and checkSend() helpers (duty-cycle gate, LBT
   // refusal escalation).
   uint32_t getMaxTxBudgetMs() const;
-  bool txBudgetAllowsSend(uint32_t now);
+  bool txBudgetAllowsSend(uint32_t now, int& exempt_idx);
   void onLbtRefused(uint32_t now, int len, uint32_t rx_seq);
   void waitForRxEnd(uint32_t rx_seq) { wait_rx_end = true; rx_end_seq_seen = rx_seq; }
   // Hold every transmit until t. The only writer of next_tx_time after begin().

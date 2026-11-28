@@ -127,6 +127,18 @@ Public `!ping` replies now use `Pong @[Alice] -97(good)/-0.25(fair) ABCD,1234`
 after the normal sender prefix. RSSI/SNR have short quality hints, hop IDs have
 no labels or counts, and direct replies omit IDs.
 
+## Duty cycle and packet handling
+
+A repeater now stays within its duty-cycle budget when other nodes' requests pass
+through it. Before, any forwarded request let every queued packet bypass the budget.
+Only this node's own management replies may still go out while the budget is used up.
+RSSI readings in antenna statistics, pingbot replies and uplink reports now always
+belong to the packet being handled, and received packets wait instead of being lost
+while the packet pool is full.
+
+LEDs are off by default on new devices and after `set leds default`; turn them on
+with `set leds on`. Devices that already saved an LED setting keep it.
+
 ## One forwarding filter
 
 The `filter 1byte|data|public` switches and the advanced forwarding rules are now
@@ -143,6 +155,11 @@ reply limits default to `0`, which means off (`filter hops <type> 0` used to blo
 that type). If advanced filtering was off before the upgrade, its saved rule values
 are cleared. If it was on, they are kept; if dry-run was also on, `data` now only
 counts until you run `filter dryrun off`.
+
+ACL forwarding priority now applies only to admins and no longer bypasses rate,
+channel or content rules. Replayed logins and requests no longer use up a client's
+reply allowance. A replayed old advert can no longer block a node's next advert under
+`filter advert`. A soft rate cutoff can now let the last packet up to the limit through.
 
 ## Antenna measurement statistics
 

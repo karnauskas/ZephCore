@@ -35,9 +35,7 @@ mesh::Packet* StaticPoolPacketManager::allocNew() {
   // allocation, not the previous pool user.
   mesh::Packet* pkt = unused.removeByIdx(0);  // just get first one (returns NULL if empty)
   if (pkt == NULL && alloc_fails < UINT32_MAX) alloc_fails++;
-#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
   if (pkt) pkt->forwarding_state = 0;
-#endif
   return pkt;
 }
 
@@ -95,6 +93,9 @@ mesh::Packet* StaticPoolPacketManager::removeOutboundByIdx(int i) {
 // ZEPHCORE: schedule access instead of the inbound queue.
 uint32_t StaticPoolPacketManager::getOutboundSchedule(int i) const {
   return send_queue.scheduleAt(i);
+}
+uint8_t StaticPoolPacketManager::getOutboundPriority(int i) const {
+  return send_queue.priorityAt(i);
 }
 uint8_t StaticPoolPacketManager::peekNextOutboundPriority(uint32_t now) const {
   return send_queue.peekPriority(now);

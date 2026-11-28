@@ -527,6 +527,21 @@ TEST(antenna_stats_prefs, "UNIT-ANTENNA-008", "Antenna collection defaults off a
 	}
 }
 
+TEST(pjson_leds_default, "UNIT-PJSON-025", "LEDs default off for fresh and keyless preferences while a saved choice is kept") {
+	for (bool server : {false, true}) {
+		NodePrefs p = defaults();
+		CHECK(p.leds_disabled == 1);
+		NodePrefs loaded = defaults(); MemStream keyless("{}");
+		CHECK(server ? serverPrefsFromJson(loaded, keyless) : companionPrefsFromJson(loaded, keyless));
+		CHECK(loaded.leds_disabled == 1);
+		p.leds_disabled = 0;
+		MemStream out; CHECK(server ? serverPrefsToJson(p, out) : companionPrefsToJson(p, out));
+		loaded = defaults();
+		CHECK(server ? serverPrefsFromJson(loaded, out) : companionPrefsFromJson(loaded, out));
+		CHECK(loaded.leds_disabled == 0);
+	}
+}
+
 TEST(pjson_six_slots, "UNIT-PJSON-023", "Sixth MQTT slot persists across smaller active budgets and old five-slot preferences") {
 	ObserverCreds creds{}; observer_creds_init(&creds); creds.mqtt_configured = 1;
 	NodePrefs p = defaults(); p.uplink_creds = &creds;

@@ -763,7 +763,7 @@ four radio parameters together, since they are one interop-critical set.
 | `set owner.info <text>` | Use `\|` for newlines | Owner/contact information |
 | `set int.thresh <value>` | | Interference detection threshold |
 | `set buzzer <0\|1\|2\|3>` | or `off` / `on` / `vibrate` / `sound` | *(Companion and room server; upstream's companion takes `on` / `off` only)* `0`/`off` silent, `1`/`on` sound + vibration, `2`/`vibrate` vibration only, `3`/`sound` sound only. Modes 2 and 3 need a vibration motor; without one the node replies `Error: no vibration motor on this board - use 0 or 1`. Applied live and persisted. On a companion also over the air from a contact with remote CLI permission, as upstream. Compiled out on repeater builds. |
-| `set leds <on\|off\|1\|0>` | default **on** | *(ZephCore only)* Master switch for every LED on the node, applied live and persisted: heartbeat, unread-message and LoRa TX-activity LEDs, plus the message and shutdown flashes. Works on every role, including headless repeaters where the TX LED is the only one that ever lights. Does **not** cover the display backlight, which is a separate UI brightness setting. |
+| `set leds <on\|off\|1\|0>` | default **off** | *(ZephCore only)* Master switch for every LED on the node, applied live and persisted (off by default to save power; a node keeps the value it already saved, and settings migrated from the old binary file keep their LED state): heartbeat, unread-message and LoRa TX-activity LEDs, plus the message and shutdown flashes. Works on every role, including headless repeaters where the TX LED is the only one that ever lights. Does **not** cover the display backlight, which is a separate UI brightness setting. |
 | `set leds.radio <tx\|rx\|all\|off>` | default **tx** | *(ZephCore only)* What the LoRa activity LED reacts to, applied live and persisted. `tx` lights it for the duration of each transmit (the behaviour before this setting existed), `rx` gives a 30 ms blink per valid packet received, `all` does both, `off` keeps it dark. Sits **below** `set leds`: the master switch off keeps it dark whatever this says. Only boards defining a `lora-tx-led` or `lora-tx-pwm-led` alias have this LED; elsewhere the value is stored but does nothing, and the reply says so. |
 | `set leds.hb <hb\|unread\|all\|off>` | default **all** | *(ZephCore only)* What the heartbeat LED reacts to, applied live and persisted. `all` is the 4 s liveness tick that widens from 20 ms to 200 ms while messages are unread (the behaviour before this setting existed), `hb` never widens, `unread` stays dark until there are unread messages, `off` keeps it dark. The immediate flash on a received message (button-UI companions, while no app is connected) follows the same setting: it fires in `all` and `unread` only, so `hb` and `off` stay silent on messages. The shutdown flash is not affected by this setting. Also sits below `set leds`. See the LED-topology notes below for what this does on single-LED boards. |
 | `set leds.brightness <0-100>` | default **100** (**10** on `sensecap_solar`) | *(ZephCore only)* Brightness of a PWM-capable heartbeat/activity LED, applied live and persisted, `%` suffix accepted. Only boards defining a `heartbeat-pwm-led` or `lora-tx-pwm-led` alias have a dimmable LED; elsewhere the value is stored but has no effect. The default applies only to a node with no saved value; a board picks its own with `CONFIG_ZEPHCORE_LED_DEFAULT_BRIGHTNESS`. Also sits below `set leds`. |
@@ -1148,7 +1148,7 @@ The top-level `help` command describes these controls too.
 | `filter hops [type [max]]` | Query all/one hop ceiling, or set it (1–64; 0 = no ceiling, the default) |
 | `filter rate [type [limit seconds [soft]]]` | Query all/one source/pair budget or set it; zero limit disables |
 | `filter hash [1\|2\|3]` | Minimum flood path hash width |
-| `filter advert [hours]` | Per-origin advert interval, 0–720 hours; 0 disables; query includes cache fill |
+| `filter advert [hours]` | Per-origin advert interval, 0–720 hours; 0 disables; query includes cache fill. An advert starts its origin's window only if it passes every rule and, with the clock set, its timestamp is within the window of now, so a replayed old advert cannot block the origin's next one |
 | `filter advert clear` | Forget remembered origins without changing preferences |
 | `filter path list`, `filter path add\|remove <hex>` | Block aligned whole-hop prefixes, 1–4 bytes of even-length hex; eight entries |
 | `filter channel list`, `filter channel add\|remove <Public\|#name>` | Block authenticated GRP_TXT channel membership; sixteen names |
@@ -1171,12 +1171,14 @@ suggests 8, and 32 for GRP_TXT. Rate limits default to 0 (no limit) with
 ADVERT. Limit,
 window and soft cutoff accept values through 65535; windows must be positive,
 and a nonzero soft cutoff must be below the hard limit. Below/at the soft
-threshold traffic passes; above it the drop probability increases to certainty
-at the hard limit. Without a soft cutoff, exactly `limit` packets may pass.
+threshold traffic passes; above it the drop probability rises with each packet,
+reaching (limit−soft)/(limit−soft+1) at the hard limit, so up to `limit` packets
+may pass. Without a soft cutoff, exactly `limit` packets may pass.
 
-Known ACL priority keeps its ordinary forwarding exemptions, but does not bypass
-the additional per-pair REQ budget. Direct forwarding remains exempt; local reply
-limits are separate.
+ACL priority applies to floods to or from an **admin** access-list entry (guest
+logins do not count). It skips only the hop, hash and path rules; rate, channel,
+content and flow rules still apply to every packet type. Direct forwarding remains
+exempt; local reply limits are separate.
 
 **Source fairness:** each configured rate applies independently to the observable
 source/destination pair and packet type, not to all packets of that type. ANON_REQ
@@ -1228,7 +1230,8 @@ flow scores. It cannot identify a source inside unreadable or non-plain group tr
 repeaters allow that many reply-triggering REQ/ANON_REQ requests per
 requester/class per window, including direct routes; the reference suggests 5 per
 60 seconds. One token can generate both a path return and response, so the
-packet bound is twice that request allowance. Authenticated admin logins, CLI messages and required message ACKs are exempt;
+packet bound is twice that request allowance. A request is charged only after its replay check: a replayed login or
+peer request never spends the requester's budget. Authenticated admin logins, CLI messages and required message ACKs are exempt;
 ordinary telemetry/status RPCs are limited even for an admin. Existing discovery/login limits remain separate.
 Companion forwarding uses the shared filters without changing its app/ACK protocol.
 

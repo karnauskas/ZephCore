@@ -277,7 +277,15 @@ loop():
      - Serialize and transmit
 ```
 
-**Duty Cycle**: a budget of transmit time that holds at most one hour's allowance and refills at the duty percentage (exactly, at any loop rate). Default 10%; `zcDutyCyclePercent()` turns the airtime factor (0-9, every setter and the loader) into a whole percent, never 0. A transmit needs half a maximum packet's airtime in the budget. Admin packets (REQ, RESPONSE, ANON_REQ, CONTROL) are exempt. A busy deferral holds every transmit until its retry time (`tx_hold`); the hold ends when that time is reached.
+**Duty Cycle**: a budget of transmit time that holds at most one hour's allowance and refills at the duty percentage (exactly, at any loop rate). Default 10%; `zcDutyCyclePercent()` turns the airtime factor (0-9, every setter and the loader) into a whole percent, never 0. A transmit needs half a maximum packet's airtime in the budget. Admin packets (REQ, RESPONSE, ANON_REQ, CONTROL) are exempt. A busy deferral holds every transmit until its retry time (`tx_hold`); the hold ends when that time is reached. Admin packets this node created
+(REQ, RESPONSE, ANON_REQ, CONTROL; `Packet::forwarding_state` bit 0 clear) are exempt: while the
+budget is short, only the highest-priority such packet is sent and everything else waits.
+Forwarded packets of those types are relay load and stay under the budget.
+
+**Receive drain**: `checkRecv()` takes a pool slot before dequeuing, so a full pool leaves
+packets in the radio ring until a slot frees; the radio's "last" RSSI/SNR is written only by
+`recvRaw()`, so handlers read the signal of the packet being processed. TRACE forwards only
+when the whole next-hop hash lies inside the payload.
 
 ### 4.6 Maintenance Loop
 
