@@ -271,8 +271,6 @@ void LoRaRadio::rxCallbackStatic(const struct device *dev, uint8_t *data,
 	pkt->snr = snr;
 
 	atomic_set(&self->_rx_head, next_head);
-	self->_last_rssi = (float)rssi;
-	self->_last_snr = (float)snr;
 	atomic_inc(&self->_packets_recv);
 
 	/* Activity LED: after the error return, so it blinks on valid packets only. */

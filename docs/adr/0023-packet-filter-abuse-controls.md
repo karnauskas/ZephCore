@@ -55,7 +55,10 @@ remain until `clear stats` or reboot.
 The advert cache normally holds 64 full public keys (16 on those small-SRAM builds), not the reference's 256 four-byte
 prefixes, to bound RAM without confusing prefix collisions. It replaces the entry
 with the greatest monotonic age. A repeat within the advert window is rejected
-before charging that source's normal rate budget. Cache contents never persist.
+before charging that source's normal rate budget. An advert opens or refreshes
+the window only after passing the rate check and, with a valid clock, only when
+its own timestamp lies within the window (amended 2026-11-28: a replayed old
+advert could otherwise block the origin's new one). Cache contents never persist.
 
 Block named channels only after MAC verification; a channel-hash collision alone
 never establishes membership. Content rules decrypt Public or explicitly watched
@@ -107,8 +110,9 @@ tuning is used to conceal the resource cost.
 
 For eligible floods, evaluation stops at its first rejection: framing, hop/hash/path,
 channel/content validation, advert-origin window, per-source rate, sender/text
-rules, then flow score. Known ACL priority bypasses the ordinary forwarding
-conditions, but does not bypass the added REQ pair rate budget. Direct forwarding
+rules, then flow score. ACL priority (admin entries only; amended 2026-11-28)
+skips the hop, hash and path conditions and never the rate, content or flow
+rules, for every packet type. Direct forwarding
 still bypasses that budget; local M8 reply controls apply independently.
 
 ## Compatibility and verification

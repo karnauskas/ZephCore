@@ -1,4 +1,5 @@
 #include "dispatcher_fixture.h"
+#include <mesh/Mesh.h>
 using namespace test_support;
 
 TEST(dispatch_send, "UNIT-DISPATCH-001", "Immediate wake delayed dispatch and exactly-once completion") {
@@ -86,6 +87,22 @@ TEST(dispatch_admin_budget, "UNIT-DISPATCH-008", "Due admin packet can transmit 
     f.clock.now += 10; f.dispatcher.loop(); CHECK(f.radio.attempts == 2);
     f.complete(); CHECK(f.pool.getFreeCount() == 32);
 }
+TEST(dispatch_admin_scope, "UNIT-DISPATCH-018", "Only this node's due admin packet bypasses a short budget and it is the packet sent") {
+    Fixture f; f.begin(10);
+    f.dispatcher.sendPacket(f.packet(), 0); f.dispatcher.loop(); f.complete();
+    auto forwarded = f.packet(PAYLOAD_TYPE_REQ); forwarded->forwarding_state = 1;
+    f.dispatcher.sendPacket(forwarded, 0);
+    f.dispatcher.loop(); CHECK(f.radio.attempts == 1);
+    f.dispatcher.sendPacket(f.packet(PAYLOAD_TYPE_TXT_MSG), 0);
+    auto own = f.packet(PAYLOAD_TYPE_RESPONSE); uint8_t own_header = own->header;
+    f.dispatcher.sendPacket(own, 5);
+    f.dispatcher.loop();
+    CHECK(f.radio.attempts == 2 && f.radio.sent.back()[0] == own_header);
+    f.complete(); f.dispatcher.loop();
+    CHECK(f.radio.attempts == 2 && f.pool.getOutboundTotal() == 2);
+    for (int i = 0; i < 2; ++i) { f.clock.now += 3600000; f.dispatcher.loop(); f.complete(); }
+    CHECK(f.radio.attempts == 4 && f.pool.getFreeCount() == 32);
+}
 TEST(dispatch_rx_drain, "UNIT-DISPATCH-009", "One wake drains RX ring rejects invalid packets and returns slots") {
     Fixture f; f.begin();
     f.radio.incoming = {{8}, {9, 0, 0xAA}, {0x49, 0, 0xAA}, {9, 0xC0, 0xAA}, {10, 0, 0xBB}};
@@ -94,6 +111,20 @@ TEST(dispatch_rx_drain, "UNIT-DISPATCH-009", "One wake drains RX ring rejects in
     CHECK(f.dispatcher.received[0]._snr == -9);
     CHECK(f.dispatcher.getNumRecvFlood() == 1 && f.dispatcher.getNumRecvDirect() == 1);
     CHECK(f.dispatcher.getReceiveAirTime() == 200 && f.pool.getFreeCount() == 32);
+}
+TEST(dispatch_rx_pool_full, "UNIT-DISPATCH-019", "A full packet pool leaves received data queued until a slot frees") {
+    Fixture f; f.begin();
+    std::vector<mesh::Packet*> held;
+    while (auto *p = f.pool.allocNew()) held.push_back(p);
+    f.radio.incoming = {{9, 0, 0xAA}, {10, 0, 0xBB}};
+    f.dispatcher.loop();
+    CHECK(f.radio.incoming.size() == 2 && f.dispatcher.received.empty());
+    f.pool.free(held.back()); held.pop_back();
+    f.dispatcher.loop();
+    CHECK(f.radio.incoming.empty() && f.dispatcher.received.size() == 2);
+    CHECK(f.dispatcher.received[0].payload[0] == 0xAA && f.dispatcher.received[1].payload[0] == 0xBB);
+    for (auto *p : held) f.pool.free(p);
+    CHECK(f.pool.getFreeCount() == 32);
 }
 TEST(dispatch_rx_ownership, "UNIT-DISPATCH-010", "Manual hold and delayed retransmit retain correct ownership") {
     Fixture f; f.begin(); f.dispatcher.action = ACTION_MANUAL_HOLD;
@@ -230,4 +261,33 @@ TEST(dispatch_receive_provenance,"UNIT-PFILTER-018","Receive pipeline marks forw
     CHECK(f.dispatcher.cancelPendingFlood(heard,false,airtime)==1 && airtime==100);
     CHECK(f.pool.getFreeCount()==32 && f.pool.getOutboundTotal()==0);
     auto local=f.packet(); CHECK(local->forwarding_state==0); f.pool.free(local);
+}
+
+TEST(mesh_trace_bounds, "UNIT-DISPATCH-020", "TRACE forwards only when the complete next-hop hash lies inside the payload") {
+    struct Rng : mesh::RNG { void random(uint8_t *dest, size_t len) override { memset(dest, 0, len); } } rng;
+    struct Rtc : mesh::RTCClock {
+        uint32_t getCurrentTime() override { return 0; }
+        void setCurrentTime(uint32_t) override {}
+    } rtc;
+    struct Tables : mesh::MeshTables {
+        bool wasSeen(const mesh::Packet*) override { return false; }
+        void markSeen(const mesh::Packet*) override {}
+        void clear(const mesh::Packet*) override {}
+    } tables;
+    Clock clock; Radio radio; StaticPoolPacketManager pool;
+    struct TraceMesh : mesh::Mesh {
+        unsigned traces = 0;
+        TraceMesh(mesh::Radio& r, mesh::MillisecondClock& c, mesh::RNG& g, mesh::RTCClock& t,
+            mesh::PacketManager& p, mesh::MeshTables& m) : mesh::Mesh(r, c, g, t, p, m) {}
+        bool allowPacketForward(const mesh::Packet*) override { return true; }
+        void onTraceRecv(mesh::Packet*, uint32_t, uint32_t, uint8_t, const uint8_t*, const uint8_t*, uint8_t) override { ++traces; }
+        mesh::DispatcherAction recv(mesh::Packet *p) { return onRecvPacket(p); }
+    } mesh{radio, clock, rng, rtc, pool, tables};
+    memset(mesh.self_id.pub_key, 0x5A, PUB_KEY_SIZE);
+    mesh::Packet full{}; full.header = (PAYLOAD_TYPE_TRACE << 2) | ROUTE_TYPE_DIRECT;
+    full.payload_len = 9 + 8; full.payload[8] = 3; memset(full.payload + 9, 0x5A, 8);
+    CHECK(full.payload_len < sizeof(full.payload));
+    mesh::Packet partial = full; partial.payload_len = 9 + 4;
+    CHECK(mesh.recv(&partial) == ACTION_RELEASE && mesh.traces == 0 && partial.path_len == 0);
+    CHECK(mesh.recv(&full) != ACTION_RELEASE && full.path_len == 1);
 }

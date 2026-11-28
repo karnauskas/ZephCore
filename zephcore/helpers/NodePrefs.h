@@ -336,7 +336,7 @@ static inline void sanitizeNodePrefs(NodePrefs* p) {
 	p->gps_enabled_set     = saneBool<uint8_t>(p->gps_enabled_set, 0);
 	p->auto_shutdown_set   = saneBool<uint8_t>(p->auto_shutdown_set, 0);
 	p->rx_duty_cycle       = saneBool<uint8_t>(p->rx_duty_cycle, 0);
-	p->leds_disabled       = saneBool<uint8_t>(p->leds_disabled, 0);
+	p->leds_disabled       = saneBool<uint8_t>(p->leds_disabled, 1);
 	p->leds_radio_mode     = saneEnum(p->leds_radio_mode, LEDS_RADIO_MAX);
 	p->leds_hb_mode        = saneEnum(p->leds_hb_mode, LEDS_HB_MAX);
 	p->led_brightness      = clampPref<uint8_t>(p->led_brightness, 0, 100);
@@ -463,7 +463,7 @@ static inline void initNodePrefs(NodePrefs* prefs) {
 	 * affects a factory-fresh node. */
 	prefs->path_hash_mode = 0;       // use effective mode 1 (2-byte hashes)
 	prefs->interference_threshold = 0;
-	prefs->leds_disabled = 0;         // LEDs on
+	prefs->leds_disabled = 1;         // LEDs off until `set leds on`
 	prefs->leds_radio_mode = LEDS_RADIO_TX;  // activity LED on transmit, as before
 	prefs->leds_hb_mode = LEDS_HB_ALL;       // heartbeat + unread, as before
 	prefs->led_brightness = ZEPHCORE_LED_DEFAULT_BRIGHTNESS_PCT;  // 100%, new node

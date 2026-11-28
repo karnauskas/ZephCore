@@ -264,8 +264,10 @@ private:
 	 * by isSendComplete(), cleared by startSendRaw() (upstream's
 	 * STATE_INT_READY). _tx_active cannot serve: failures clear it too. */
 	atomic_t _tx_complete;
-	volatile float _last_rssi;   /* word-aligned: atomic on ARM */
-	volatile float _last_snr;    /* word-aligned: atomic on ARM */
+	/* Signal of the packet recvRaw() last dequeued, read while the mesh thread
+	 * handles it; the RX callback writes only the ring entry. */
+	volatile float _last_rssi;
+	volatile float _last_snr;
 
 	/* RX ring buffer */
 	struct RxPacket {

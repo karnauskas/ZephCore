@@ -112,10 +112,13 @@ uint32_t Dispatcher::getTxStarvationDuration() const {
   return 60000;
 }
 
+// Created by this node and of a management type. Forwarded traffic of the same
+// types is ordinary relay load and stays under the budget.
 bool Dispatcher::isAdminPacket(const Packet* pkt) {
   uint8_t t = pkt->getPayloadType();
-  return t == PAYLOAD_TYPE_REQ || t == PAYLOAD_TYPE_RESPONSE ||
-         t == PAYLOAD_TYPE_ANON_REQ || t == PAYLOAD_TYPE_CONTROL;
+  return !(pkt->forwarding_state & 1) &&
+         (t == PAYLOAD_TYPE_REQ || t == PAYLOAD_TYPE_RESPONSE ||
+          t == PAYLOAD_TYPE_ANON_REQ || t == PAYLOAD_TYPE_CONTROL);
 }
 
 void Dispatcher::loop() {
@@ -266,19 +269,23 @@ void Dispatcher::checkRecv() {
     float score;
     uint32_t air_time;
     {
+      // ZEPHCORE: take a pool slot before dequeuing, so a full pool leaves the
+      // packet in the ring for the next pass (any TX completion frees a slot).
+      pkt = _mgr->allocNew();
+      if (pkt == NULL) {
+        MESH_DEBUG_PRINTLN("%s Dispatcher::checkRecv(): WARNING: no unused packets available, RX left queued", getLogDateTime());
+        break;
+      }
+      pkt->privacy_generation = 0;  // ZEPHCORE: received bytes carry no local policy tag
+
       uint8_t raw[MAX_TRANS_UNIT+1];
       int len = _radio->recvRaw(raw, MAX_TRANS_UNIT);
       if (len <= 0) {
+        _mgr->free(pkt);
         break;  // ring empty
       }
       logRxRaw(_radio->getLastSNR(), _radio->getLastRSSI(), raw, len);
 
-      pkt = _mgr->allocNew();
-      if (pkt) pkt->privacy_generation = 0;  // ZEPHCORE: received bytes carry no local policy tag
-      if (pkt == NULL) {
-        MESH_DEBUG_PRINTLN("%s Dispatcher::checkRecv(): WARNING: received data, no unused packets available!", getLogDateTime());
-        break;
-      }
       if (tryParsePacket(pkt, raw, len)) {
         pkt->_snr = (int8_t)(_radio->getLastSNR() * 4.0f);
         score = _radio->packetScore(_radio->getLastSNR(), len);
@@ -333,9 +340,7 @@ void Dispatcher::processRecvPacket(Packet* pkt) {
     uint8_t priority = (action >> 24) - 1;
     uint32_t _delay = action & 0xFFFFFF;
 
-#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
     pkt->forwarding_state = 1;  // ZEPHCORE: received packet queued for forwarding
-#endif
     _mgr->queueOutbound(pkt, priority, futureMillis(_delay));
     if (_delay > 0) notifyTxQueued(_delay);  // ZEPHCORE: wake for the deferred TX
   }
@@ -343,24 +348,28 @@ void Dispatcher::processRecvPacket(Packet* pkt) {
 
 // ZEPHCORE: duty-cycle budget gate. Defers while the remaining budget is under
 // half an MTU's airtime (as upstream) and schedules the wake for when it will be
-// enough. Due admin packets (REQ/RESPONSE/ANON_REQ/CONTROL) are exempt so a node
-// that burned its budget stays reachable for management — strictly outside
-// EN 300 220, accepted: an unreachable managed node is worse.
-bool Dispatcher::txBudgetAllowsSend(uint32_t now) {
+// enough. A due admin packet this node created (isAdminPacket) is exempt, so a
+// node that burned its budget stays reachable for management — strictly outside
+// EN 300 220, accepted: an unreachable managed node is worse. exempt_idx names
+// that packet, which is the only one sent while the budget is short.
+bool Dispatcher::txBudgetAllowsSend(uint32_t now, int& exempt_idx) {
+  exempt_idx = -1;
   uint8_t duty_pct = getDutyCyclePercent();
   if (duty_pct == 0) return true;
-
-  int total = _mgr->getOutboundTotal();
-  for (int i = 0; i < total; i++) {
-    Packet* pkt = _mgr->getOutboundByIdx(i);
-    if (pkt && (int32_t)(_mgr->getOutboundSchedule(i) - now) <= 0 && isAdminPacket(pkt)) {
-      return true;
-    }
-  }
 
   uint32_t est_airtime = _radio->getEstAirtimeFor(MAX_TRANS_UNIT);
   uint32_t threshold = est_airtime / MIN_TX_BUDGET_AIRTIME_DIV;
   if (tx_budget_ms >= threshold) return true;
+
+  int total = _mgr->getOutboundTotal();
+  for (int i = 0; i < total; i++) {
+    Packet* pkt = _mgr->getOutboundByIdx(i);
+    if (pkt && (int32_t)(_mgr->getOutboundSchedule(i) - now) <= 0 && isAdminPacket(pkt) &&
+        (exempt_idx < 0 || _mgr->getOutboundPriority(i) < _mgr->getOutboundPriority(exempt_idx))) {
+      exempt_idx = i;
+    }
+  }
+  if (exempt_idx >= 0) return true;
 
   uint32_t needed = threshold - tx_budget_ms;
   uint32_t delay_ms = (needed * 100U + (uint32_t)duty_pct - 1U) / (uint32_t)duty_pct;
@@ -418,7 +427,8 @@ void Dispatcher::checkSend() {
 
   updateTxBudget();
 
-  if (!txBudgetAllowsSend(now)) return;  // ZEPHCORE: percentage budget, admin exempt
+  int exempt_idx;
+  if (!txBudgetAllowsSend(now, exempt_idx)) return;  // ZEPHCORE: percentage budget, own admin exempt
 
   // ZEPHCORE: also defer while the radio is not command-ready, and apply the
   // retry timer only to a busy channel (upstream checks it first).
@@ -452,8 +462,13 @@ void Dispatcher::checkSend() {
   }
   cad_busy_start = 0;  // reset busy state
 
-  outbound_priority = _mgr->peekNextOutboundPriority(now);  // ZEPHCORE: kept for a re-queue
-  outbound = _mgr->getNextOutbound(now);
+  if (exempt_idx >= 0) {  // ZEPHCORE: budget short, send only the exempt packet
+    outbound_priority = _mgr->getOutboundPriority(exempt_idx);
+    outbound = _mgr->removeOutboundByIdx(exempt_idx);
+  } else {
+    outbound_priority = _mgr->peekNextOutboundPriority(now);  // ZEPHCORE: kept for a re-queue
+    outbound = _mgr->getNextOutbound(now);
+  }
   if (outbound) {
     int len = 0;
     uint8_t raw[MAX_TRANS_UNIT];
@@ -514,9 +529,7 @@ Packet* Dispatcher::obtainNewPacket() {
     pkt->payload_len = pkt->path_len = 0;
     pkt->_snr = 0;
     pkt->privacy_generation = 0;  // ZEPHCORE: pool slots retain their previous contents
-#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
     pkt->forwarding_state = 0;  // ZEPHCORE
-#endif
   }
   return pkt;
 }

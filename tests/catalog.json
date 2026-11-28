@@ -178,6 +178,21 @@
       "source": "tests/unit/dispatcher_tests.cpp"
     },
     {
+      "id": "UNIT-DISPATCH-018",
+      "name": "Only this node's due admin packet bypasses a short budget and it is the packet sent",
+      "source": "tests/unit/dispatcher_tests.cpp"
+    },
+    {
+      "id": "UNIT-DISPATCH-019",
+      "name": "A full packet pool leaves received data queued until a slot frees",
+      "source": "tests/unit/dispatcher_tests.cpp"
+    },
+    {
+      "id": "UNIT-DISPATCH-020",
+      "name": "TRACE forwards only when the complete next-hop hash lies inside the payload",
+      "source": "tests/unit/dispatcher_tests.cpp"
+    },
+    {
       "id": "UNIT-IDENTITY-001",
       "name": "RFC8032 Ed25519 public keys and exact signatures",
       "source": "tests/unit/identity_tests.cpp"
@@ -1054,6 +1069,11 @@
       "source": "tests/unit/prefs_json_tests.cpp"
     },
     {
+      "id": "UNIT-PJSON-025",
+      "name": "LEDs default off for fresh and keyless preferences while a saved choice is kept",
+      "source": "tests/unit/prefs_json_tests.cpp"
+    },
+    {
       "id": "UNIT-MQTT-017",
       "name": "Six broker queues receive fanout independently with sixth-slot filters and reconnect",
       "source": "tests/unit/mqtt_tests.cpp"
@@ -1181,6 +1201,11 @@
     {
       "id": "UNIT-PFILTER-022",
       "name": "Files from before the master switch keep forwarding behaviour and the new switch persists without re-migration",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-023",
+      "name": "Priority never bypasses rate limits replayed adverts cannot open a window and the soft cutoff can pass the last packet",
       "source": "tests/unit/packet_filter_tests.cpp"
     },
     {

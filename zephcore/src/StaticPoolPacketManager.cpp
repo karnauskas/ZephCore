@@ -93,6 +93,7 @@ struct PacketQueue {
     return idx;
   }
   uint32_t scheduleAt(int i) const { return (i < _num) ? _schedule_table[i] : 0; }
+  uint8_t priorityAt(int i) const { return (i < _num) ? _pri_table[i] : 0xFF; }
   uint8_t peekPriority(uint32_t now) const {   // what get(now) would return; 0xFF if none due
     uint8_t best = 0xFF;
     for (int j = 0; j < _num; j++) {
@@ -126,13 +127,9 @@ void init_pool() {
 mesh::Packet* StaticPoolPacketManager::allocNew() {
   init_pool();  // ZEPHCORE
   // ZEPHCORE: provenance belongs to this allocation, not the previous pool user.
-#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
   auto packet = unused.removeByIdx(0);
   if (packet) packet->forwarding_state = 0;
   return packet;
-#else
-  return unused.removeByIdx(0);  // just get first one (returns NULL if empty)
-#endif
 }
 
 void StaticPoolPacketManager::free(mesh::Packet* packet) {
@@ -192,6 +189,9 @@ uint32_t StaticPoolPacketManager::getOutboundSchedule(int i) const {
 }
 bool StaticPoolPacketManager::rescheduleOutbound(int i, uint32_t new_scheduled_for) {
   return send_queue.reschedule(i, new_scheduled_for);
+}
+uint8_t StaticPoolPacketManager::getOutboundPriority(int i) const {
+  return send_queue.priorityAt(i);
 }
 uint8_t StaticPoolPacketManager::peekNextOutboundPriority(uint32_t now) const {
   return send_queue.peekPriority(now);

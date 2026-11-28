@@ -259,12 +259,20 @@ loop():
             call `_radio->recoverRxState()` (cancel + restart, clears IRQ +
             latch + grace timestamp) and re-wake the loop instead of falling
             through to TX.
-     - Duty cycle: if exceeded, defer 5 seconds (admin packets exempt)
+     - Duty cycle: if exceeded, defer; a due admin packet this node created is sent alone
      - Final `isReceiving()` check right before TX (closes timing gap)
      - Serialize and transmit
 ```
 
-**Duty Cycle**: Fixed 1-hour sliding window. Default 10%. Admin packets (REQ, RESPONSE, ANON_REQ, CONTROL) are exempt.
+**Duty Cycle**: Fixed 1-hour sliding window. Default 10%. Admin packets this node created
+(REQ, RESPONSE, ANON_REQ, CONTROL; `Packet::forwarding_state` bit 0 clear) are exempt: while the
+budget is short, only the highest-priority such packet is sent and everything else waits.
+Forwarded packets of those types are relay load and stay under the budget.
+
+**Receive drain**: `checkRecv()` takes a pool slot before dequeuing, so a full pool leaves
+packets in the radio ring until a slot frees; the radio's "last" RSSI/SNR is written only by
+`recvRaw()`, so handlers read the signal of the packet being processed. TRACE forwards only
+when the whole next-hop hash lies inside the payload.
 
 ### 4.6 Maintenance Loop
 

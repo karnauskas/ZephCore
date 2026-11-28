@@ -134,7 +134,8 @@ bool PacketFilter::limited(FlowEntry &e, const PacketFilterRate &r, uint32_t now
 	e.last = now;
 	if (e.count >= r.limit) return true;
 	++e.count;
-	return r.soft && e.count > r.soft && random % (r.limit - r.soft) < unsigned(e.count - r.soft);
+	// Above the soft cutoff the drop chance climbs toward, but stays below, 1 at the limit.
+	return r.soft && e.count > r.soft && random % (r.limit - r.soft + 1) < unsigned(e.count - r.soft);
 }
 bool PacketFilter::drop(Reason reason, const PacketFilterPrefs &p, uint32_t airtime)
 {
@@ -178,7 +179,7 @@ bool PacketFilter::allow(const mesh::Packet &packet, const ForwardFilters &switc
 		};
 		if (mesh::Utils::verifyMAC(public_key, packet.payload + 1, packet.payload_len - 1)) return drop(Public,p,airtime);
 	}
-	if (!packet.isRouteFlood() || (priority && type!=PAYLOAD_TYPE_REQ)) return true;
+	if (!packet.isRouteFlood()) return true;
 	if (!mesh::Packet::isValidPathLen(packet.path_len) || packet.payload_len > sizeof(packet.payload)) return drop(Malformed,p,airtime);
 	if (type >= 12) return true;
 	bool rules = p.age_minutes || p.flow;
@@ -226,22 +227,29 @@ bool PacketFilter::allow(const mesh::Packet &packet, const ForwardFilters &switc
 			}
 		}
 	}
+	// An advert starts its origin's window only once it passes every rule, and with
+	// a valid clock only when its own timestamp lies inside the window: a replayed
+	// old advert cannot open a window that blocks the origin's new one.
+	AdvertEntry *advert_slot = nullptr;
 	if (type == PAYLOAD_TYPE_ADVERT && p.advert_hours && key_len == 32) {
-		AdvertEntry *slot = nullptr;
 		uint32_t oldest_age = 0, window = uint32_t(p.advert_hours)*3600000u;
 		for (auto &a : _adverts) {
 			if (a.used && !memcmp(a.key,key,32)) {
 				if (uint32_t(now-a.at)<window) return drop(Advert,p,airtime);
-				slot = &a; break;
+				advert_slot = &a; break;
 			}
-			if (!slot || (!a.used || uint32_t(now-a.at)>oldest_age)) { slot=&a; oldest_age=a.used?now-a.at:UINT32_MAX; }
+			if (!advert_slot || (!a.used || uint32_t(now-a.at)>oldest_age)) { advert_slot=&a; oldest_age=a.used?now-a.at:UINT32_MAX; }
 		}
-		memcpy(slot->key,key,32); slot->at=now; slot->used=true;
+		uint32_t ts = 0;
+		if (packet.payload_len >= 36) memcpy(&ts,packet.payload+32,4);
+		if (epoch >= 1767225600u && (packet.payload_len < 36 || !sameTimeDistance(ts,epoch,uint32_t(p.advert_hours)*3600u)))
+			advert_slot = nullptr;
 	}
 	if (key_len && p.rates[type].limit) {
 		auto *f = _attributed_flow;
 		if (f && limited(*f,p.rates[type],now,random)) { increment(stats.types[type][1]); return drop(Rate,p,airtime); }
 	} else if (!key_len && p.rates[type].limit) increment(stats.unknown);
+	if (advert_slot) { memcpy(advert_slot->key,key,32); advert_slot->at=now; advert_slot->used=true; }
 	if (sender && body) {
 		for (unsigned group=0;group<2;++group) for (unsigned i=0;i<8;++i) {
 			const auto &r = group ? p.texts[i] : p.senders[i]; if (!*r.pattern) continue;

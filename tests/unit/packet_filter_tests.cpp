@@ -318,3 +318,29 @@ TEST(packet_filter_migration,"UNIT-PFILTER-022","Files from before the master sw
 		CHECK(!again.packet_filter.enabled && again.packet_filter.dryrun && again.packet_filter.rates[0].limit==5);
 	}
 }
+
+TEST(packet_filter_abuse_fixes,"UNIT-PFILTER-023","Priority never bypasses rate limits replayed adverts cannot open a window and the soft cutoff can pass the last packet") {
+	PacketFilter f; PacketFilterPrefs p; packetFilterDefaults(p); p.rates[2].limit=1;
+	auto text=request(1,2); text.header=ROUTE_TYPE_FLOOD|(PAYLOAD_TYPE_TXT_MSG<<2);
+	CHECK(f.allow(text,sw,p,0,0,100,true,0)); CHECK(!f.allow(text,sw,p,1,0,100,true,0));
+	CHECK(f.stats.drops[PacketFilter::Rate]==1);
+
+	PacketFilter g; PacketFilterPrefs q; packetFilterDefaults(q); q.advert_hours=1;
+	const uint32_t epoch=1800000000u;
+	mesh::Packet advert; advert.header=ROUTE_TYPE_FLOOD|(PAYLOAD_TYPE_ADVERT<<2); advert.path_len=0; advert.payload_len=100; memset(advert.payload,0,100);
+	auto stamp=[&](uint32_t ts) { memcpy(advert.payload+32,&ts,4); };
+	stamp(epoch-7200); CHECK(g.allow(advert,sw,q,0,epoch,100,false,0));
+	stamp(epoch); CHECK(g.allow(advert,sw,q,1,epoch,100,false,0));
+	stamp(epoch+60); CHECK(!g.allow(advert,sw,q,2,epoch,100,false,0));
+	CHECK(g.stats.drops[PacketFilter::Advert]==1);
+	PacketFilter h; q.rates[4].limit=1; advert.payload[0]=2;
+	stamp(epoch-7200); CHECK(h.allow(advert,sw,q,0,epoch,100,false,0));
+	stamp(epoch); CHECK(!h.allow(advert,sw,q,1,epoch,100,false,0));
+	CHECK(h.stats.drops[PacketFilter::Rate]==1 && !h.stats.drops[PacketFilter::Advert]);
+	q.rates[4].limit=0; CHECK(h.allow(advert,sw,q,2,epoch,100,false,0));
+	CHECK(!h.allow(advert,sw,q,3,epoch,100,false,0) && h.stats.drops[PacketFilter::Advert]==1);
+
+	PacketFilter s; PacketFilterPrefs r; packetFilterDefaults(r); r.rates[0]={4,60,2,0};
+	for (unsigned i=0;i<4;++i) CHECK(s.allow(request(1,2),sw,r,i,0,100,false,2));
+	CHECK(!s.allow(request(1,2),sw,r,4,0,100,false,2));
+}
