@@ -894,7 +894,7 @@
     },
     {
       "id": "UNIT-PJSON-019",
-      "name": "Wardriving policy defaults allow and persists only in server JSON",
+      "name": "Wardriving policy defaults allow and persists in both JSON roles under the same key",
       "source": "tests/unit/prefs_json_tests.cpp"
     },
     {
@@ -1226,6 +1226,11 @@
     {
       "id": "UNIT-PFILTER-025",
       "name": "Emergency type caps apply after per-source rules persist and count identically in dry run",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-026",
+      "name": "Wardriving is a filter rule: command summary master switch dry run reset and statistics",
       "source": "tests/unit/packet_filter_tests.cpp"
     },
     {

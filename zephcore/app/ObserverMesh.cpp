@@ -127,6 +127,7 @@ void ObserverMesh::buildStatusJson(const char *status, char *out, size_t out_siz
 		getReceiveAirTime() / 1000,                       /* rx_air_secs */
 		((LoRaRadio *)_radio)->getPacketsRecvErrors(),
 		false,                                           /* repeat: observer never forwards */
+		zephcore_client_version(),
 	};
 	meshcore_build_status_json(out, out_size, &sj);
 }

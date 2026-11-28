@@ -1,5 +1,4 @@
 #include <helpers/PingBot.h>
-#include <helpers/WardrivingPolicy.h>
 #include <helpers/PowerBudget.h>
 #include <helpers/RequestPolicy.h>
 #include "RepeaterMesh.h"
@@ -1694,19 +1693,12 @@ void RepeaterMesh::timeSyncTick() {
 // ZEPHCORE: public channel authentication and pingbot, on the mesh thread.
 int RepeaterMesh::searchChannelsByHash(const uint8_t *hash, mesh::GroupChannel channels[], int max_matches)
 {
-	int count = 0;
-	if (_prefs.wardriving && hash[0] == wardrivingChannel().hash[0] && count < max_matches)
-		channels[count++] = wardrivingChannel();
-	return pingbotSearch(_prefs.pingbot || _prefs.spingbot, hash, channels, count, max_matches);
+	return pingbotSearch(_prefs.pingbot || _prefs.spingbot, hash, channels, 0, max_matches);
 }
 
 void RepeaterMesh::onGroupDataRecv(mesh::Packet *packet, uint8_t type, const mesh::GroupChannel& channel,
 	uint8_t *data, size_t len)
 {
-	if (blockWardriving(_prefs.wardriving, *packet, channel)) {
-		packet->markDoNotRetransmit();
-		return;
-	}
 	if (type == PAYLOAD_TYPE_GRP_TXT) {
 		uint8_t payload[PINGBOT_PAYLOAD_SIZE];
 		size_t size = pingbotReply(_prefs.pingbot, channel, *packet, data, len,

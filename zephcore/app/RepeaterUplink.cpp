@@ -237,6 +237,7 @@ void RepeaterMesh::publishUplinkStatus(const char *status)
 		(unsigned)(getReceiveAirTime() / 1000),
 		(unsigned)radio_driver.getPacketsRecvErrors(),
 		_prefs.disable_fwd == 0,                         /* repeat */
+		zephcore_client_version(),
 	};
 	int json_len = meshcore_build_status_json(json_buf, json_cap, &sj);
 

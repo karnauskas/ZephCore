@@ -35,8 +35,9 @@ class BuildRevisionTest(unittest.TestCase):
                 'zephcore_add_build_revision(app "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")\n')
             (source / "main.c").write_text(
                 '#include <stdio.h>\nconst char *zephcore_build_revision(void);\n'
-                'const char *zephcore_firmware_version(void);\n'
-                'int main(void) { puts(zephcore_build_revision()); puts(zephcore_firmware_version()); return 0; }\n')
+                'const char *zephcore_firmware_version(void);\nconst char *zephcore_client_version(void);\n'
+                'int main(void) { puts(zephcore_build_revision()); puts(zephcore_firmware_version());'
+                ' puts(zephcore_client_version()); return 0; }\n')
             (source / ".gitignore").write_text('ignored\n')
             run("git", "init", "-q")
             run("git", "add", ".")
@@ -49,7 +50,8 @@ class BuildRevisionTest(unittest.TestCase):
             def check(expected):
                 run("cmake", "--build", str(build))
                 self.assertEqual(run(str(executable)),
-                                 expected + "\n1.18.2-zephcore (" + expected + ")")
+                                 expected + "\n1.18.2-zephcore (" + expected + ")"
+                                 "\nzephcoretomqtt/1.1/1.18.2-zephcore-" + expected)
 
             check(commit)
             stamp = generated.stat().st_mtime_ns

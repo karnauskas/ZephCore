@@ -129,6 +129,7 @@ protected:
 		def("filter_1byte", _p->forward_filters.one_byte);
 		def("filter_data", _p->forward_filters.data);
 		def("filter_public", _p->forward_filters.public_channel);
+		def("wardriving", _p->forward_filters.wardriving);
 #if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
 		PacketFilterJson packet_filter(_p->packet_filter); def("packet_filter",packet_filter);
 #endif
@@ -356,7 +357,6 @@ protected:
 		def("backoff", _p->backoff_multiplier);
 		def("adaptive_adv", _p->adaptive_advert);
 		def("repeat_all", _p->repeat_all);
-		def("wardriving", _p->wardriving);
 		def("disc_ts", _p->discovery_mod_timestamp);
 		def("gps_set", _p->gps_enabled_set);
 		if (_p->uplink_creds) {

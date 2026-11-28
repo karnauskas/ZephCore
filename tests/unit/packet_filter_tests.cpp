@@ -390,3 +390,25 @@ TEST(packet_filter_cap,"UNIT-PFILTER-025","Emergency type caps apply after per-s
 		CHECK(loaded.packet_filter.caps[6].limit==9 && loaded.packet_filter.caps[6].seconds==30 && !loaded.packet_filter.caps[0].limit);
 	}
 }
+
+TEST(packet_filter_wardriving,"UNIT-PFILTER-026","Wardriving is a filter rule: command summary master switch dry run reset and statistics") {
+	PacketFilter f; PacketFilterPrefs p; packetFilterDefaults(p); ForwardFilters s; forwardFilterDefaults(s); char out[161];
+	CHECK(!s.wardriving);
+	mesh::Packet w; w.header=ROUTE_TYPE_FLOOD|(PAYLOAD_TYPE_GRP_TXT<<2); w.path_len=0; w.payload_len=19;
+	w.payload[0]=0x81; w.payload[1]=0x19; w.payload[2]=0x64; for (int i=0;i<16;++i) w.payload[3+i]=i;
+	CHECK(f.allow(w,s,p,0,0,100,false,0));
+	CHECK(f.command(s,p,"filter wardriving",out,sizeof(out))==1 && !strcmp(out,"> filter wardriving allow"));
+	CHECK(f.command(s,p,"filter wardriving block",out,sizeof(out))==2 && s.wardriving==2);
+	CHECK(f.command(s,p,"filter wardriving block",out,sizeof(out))==1);
+	CHECK(f.command(s,p,"filter wardriving maybe",out,sizeof(out))==1 && s.wardriving==2 && strstr(out,"Error"));
+	CHECK(!f.allow(w,s,p,1,0,100,false,0) && f.stats.drops[PacketFilter::Wardriving]==1);
+	CHECK(f.allow(w,s,p,2,0,100,true,0)==false);
+	CHECK(f.command(s,p,"filter",out,sizeof(out))==1 && strstr(out,"wardriving:block") && strstr(out,"wardriving:2"));
+	p.dryrun=1; CHECK(f.allow(w,s,p,3,0,100,false,0) && f.stats.drops[PacketFilter::Wardriving]==3);
+	p.dryrun=0; p.enabled=0; CHECK(f.allow(w,s,p,4,0,100,false,0));
+	p.enabled=1; CHECK(f.command(s,p,"filter wardriving scoped",out,sizeof(out))==2 && s.wardriving==1);
+	w.header=ROUTE_TYPE_TRANSPORT_FLOOD|(PAYLOAD_TYPE_GRP_TXT<<2); w.transport_codes[0]=7; w.transport_codes[1]=0;
+	CHECK(f.allow(w,s,p,5,0,100,false,0));
+	CHECK(f.command(s,p,"filter reset",out,sizeof(out))==2 && !s.wardriving);
+	CHECK(f.command(s,p,"filter stats wardriving",out,sizeof(out))==1 && strstr(out,"drops=3"));
+}
