@@ -365,5 +365,24 @@ TEST(prefs_atvirastinklas, "UNIT-PREFS-013", "Factory defaults match Atviras Tin
 	CHECK(p.sf == 8);
 	CHECK(p.cr == 8);
 	CHECK(p.airtime_factor == 9.0f);
-	CHECK(p.path_hash_mode == 1);
+	CHECK(p.pathHashMode() == 1);
+	CHECK(p.path_hash_mode == 0);
+	CHECK(p.advert_interval == 0 && p.flood_advert_interval == 0);
+}
+
+TEST(prefs_path_hash_mode, "UNIT-PREFS-014", "Path mode zero uses two-byte hashes and legacy load normalizes it") {
+	for (bool server : {false, true}) {
+		for (uint8_t mode : {0, 1, 2, 255}) {
+			NodePrefs p = defaults(), loaded = defaults();
+			p.path_hash_mode = mode;
+			uint8_t expected = mode == 2 ? 2 : 1;
+			CHECK(p.pathHashMode() == expected && p.pathHashBytes() == expected + 1);
+			uint8_t bytes[SERVER_PREFS_SIZE];
+			size_t size = server ? serverPrefsEncode(p, bytes, sizeof(bytes)) : companionPrefsEncode(p, bytes, sizeof(bytes));
+			CHECK(size > 0);
+			if (server) serverPrefsDecode(loaded, bytes, size);
+			else companionPrefsDecode(loaded, bytes, size);
+			CHECK(loaded.path_hash_mode == expected);
+		}
+	}
 }

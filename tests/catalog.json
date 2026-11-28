@@ -918,6 +918,16 @@
       "source": "tests/unit/antenna_stats_tests.cpp"
     },
     {
+      "id": "UNIT-ANTENNA-007",
+      "name": "Antenna never stores a new peer heard at excellent signal and keeps samples of stored peers",
+      "source": "tests/unit/antenna_stats_tests.cpp"
+    },
+    {
+      "id": "UNIT-ANTENNA-008",
+      "name": "Antenna collection defaults off and persists in both JSON roles without changing legacy bytes",
+      "source": "tests/unit/prefs_json_tests.cpp"
+    },
+    {
       "id": "UNIT-MQTT-010",
       "name": "All broker presets match the pinned reference including transports credentials and CA roots",
       "source": "tests/unit/mqtt_config_tests.cpp"
@@ -1039,6 +1049,11 @@
       "source": "tests/unit/prefs_json_tests.cpp"
     },
     {
+      "id": "UNIT-PJSON-024",
+      "name": "Repeater uplink enable persists in prefs.json and old files keep the legacy migrated value",
+      "source": "tests/unit/prefs_json_tests.cpp"
+    },
+    {
       "id": "UNIT-MQTT-017",
       "name": "Six broker queues receive fanout independently with sixth-slot filters and reconnect",
       "source": "tests/unit/mqtt_tests.cpp"
@@ -1157,6 +1172,46 @@
       "id": "UNIT-PFILTER-020",
       "name": "Maximum configured request and reply limits stop at 65535 without counter rollover or unlimited admission",
       "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-CONFIGUI-001",
+      "name": "Configurator ADC values round trip as numbers while diagnostics remain separate",
+      "source": "tests/unit/configurator_tests.cpp"
+    },
+    {
+      "id": "UNIT-CONFIGUI-002",
+      "name": "Configurator omits adaptive delay diagnostics instead of exporting strings as settings",
+      "source": "tests/unit/configurator_tests.cpp"
+    },
+    {
+      "id": "UNIT-CONFIGUI-003",
+      "name": "Configurator rejects incomplete region trees without changing remote whole-line replies",
+      "source": "tests/unit/configurator_tests.cpp"
+    },
+    {
+      "id": "UNIT-PINGBOT-009",
+      "name": "Only a matching nickname answers a targeted ping and only unnamed bots answer bare pings",
+      "source": "tests/unit/pingbot_tests.cpp"
+    },
+    {
+      "id": "UNIT-PINGBOT-011",
+      "name": "Same-path ping follows the shared nickname: targeted when named, bare when unnamed",
+      "source": "tests/unit/pingbot_tests.cpp"
+    },
+    {
+      "id": "UNIT-PINGBOT-010",
+      "name": "Pingbot nickname persists in JSON and defaults to empty for old preferences",
+      "source": "tests/unit/prefs_json_tests.cpp"
+    },
+    {
+      "id": "UNIT-PREFS-014",
+      "name": "Path mode zero uses two-byte hashes and legacy load normalizes it",
+      "source": "tests/unit/prefs_codec_tests.cpp"
+    },
+    {
+      "id": "UNIT-MQTT-020",
+      "name": "Repeater uplink can start from a selected preset without a legacy broker host",
+      "source": "tests/unit/mqtt_config_tests.cpp"
     }
   ]
 }

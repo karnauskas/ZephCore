@@ -45,6 +45,7 @@ inline Context context(bool local = true)
 }
 
 const char *line(Context context, size_t index);
+bool isBareCommand(const char *command);
 bool command(const char *command, Context context, char *reply, size_t size);
 
 class Stream {

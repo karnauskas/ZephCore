@@ -30,16 +30,19 @@ class AntennaStats {
 	uint32_t _tag = 0, _started = 0;
 	bool _probing = false;
 
-	Entry& entry(const uint8_t *key) {
+	/* A peer heard at excellent signal is too close to measure the antenna by, so it
+	 * never takes a slot; a peer already stored keeps every sample. */
+	Entry* entry(const uint8_t *key, int rssi, int8_t snr) {
 		for (unsigned i = 0; i < _count; ++i) {
-			if (memcmp(_entries[i].key, key, PUB_KEY_SIZE) == 0) return _entries[i];
+			if (memcmp(_entries[i].key, key, PUB_KEY_SIZE) == 0) return &_entries[i];
 		}
+		if (rssiExcellent(rssi) || snrExcellent(snr / 4.0)) return nullptr;
 		auto& e = _entries[_next];
 		e = Entry{};
 		memcpy(e.key, key, PUB_KEY_SIZE);
 		_next = (_next + 1) % 8;
 		if (_count < 8) ++_count;
-		return e;
+		return &e;
 	}
 
 public:
@@ -48,10 +51,11 @@ public:
 	void advert(const mesh::Packet& packet, const uint8_t *key, int rssi, uint32_t now) {
 		if (packet.getPathHashCount() != 0 ||
 		    (packet.hasTransportCodes() && packet.transport_codes[0] == 0 && packet.transport_codes[1] == 0)) return;
-		auto& e = entry(key);
-		e.rssi.add(rssi);
-		e.snr.add(packet._snr);
-		e.heard = now;
+		auto *e = entry(key, rssi, packet._snr);
+		if (!e) return;
+		e->rssi.add(rssi);
+		e->snr.add(packet._snr);
+		e->heard = now;
 	}
 
 	void startProbe(uint32_t tag, uint32_t now) {
@@ -78,13 +82,13 @@ public:
 		uint32_t tag;
 		memcpy(&tag, packet.payload + 2, 4);
 		if (tag != _tag) return;
-		auto& e = entry(packet.payload + 6);
-		if (e.remote_snr.count && e.probe_tag == tag) return;
-		e.probe_tag = tag;
-		e.rssi.add(rssi);
-		e.snr.add(packet._snr);
-		e.remote_snr.add(static_cast<int8_t>(packet.payload[1]));
-		e.heard = now;
+		auto *e = entry(packet.payload + 6, rssi, packet._snr);
+		if (!e || (e->remote_snr.count && e->probe_tag == tag)) return;
+		e->probe_tag = tag;
+		e->rssi.add(rssi);
+		e->snr.add(packet._snr);
+		e->remote_snr.add(static_cast<int8_t>(packet.payload[1]));
+		e->heard = now;
 	}
 
 	void format(unsigned index, char *reply, size_t size, uint32_t now) const {

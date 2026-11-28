@@ -21,7 +21,7 @@ struct LoRaConfig {
 #ifdef CONFIG_ZEPHCORE_DEFAULT_TX_POWER_DBM
 	static constexpr int8_t TX_POWER_DBM = CONFIG_ZEPHCORE_DEFAULT_TX_POWER_DBM; /* per board (external PAs) */
 #else
-	static constexpr int8_t TX_POWER_DBM = 22;        /* SX1262 max */
+	static constexpr int8_t TX_POWER_DBM = 10;        /* matches the Kconfig default */
 #endif
 };
 

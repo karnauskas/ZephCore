@@ -71,6 +71,23 @@ TEST(mqtt_slot_cli, "UNIT-MQTT-011", "MQTT slot CLI validates presets filters an
 	} while (true);
 	CHECK(found == MQTT_PRESET_COUNT);
 }
+TEST(mqtt_uplink_slots, "UNIT-MQTT-020", "Repeater uplink can start from a selected preset without a legacy broker host") {
+	Fixture f;
+	CHECK(!mqtt_has_configured_slot(&f.creds));
+	CHECK(f.cmd("set mqtt1.preset analyzer-eu") == 2);
+	CHECK(!f.creds.mqtt_host[0] && mqtt_has_configured_slot(&f.creds));
+	CHECK(f.cmd("set mqtt1.preset none") == 2);
+	CHECK(!mqtt_has_configured_slot(&f.creds));
+	CHECK(f.cmd("set mqtt1.preset custom") == 2);
+	CHECK(!mqtt_has_configured_slot(&f.creds));
+	CHECK(f.cmd("set mqtt1.server mqtt://broker.example") == 2);
+	CHECK(mqtt_has_configured_slot(&f.creds));
+	f.creds.mqtt_configured = 0;
+	CHECK(!mqtt_has_configured_slot(&f.creds));
+	strcpy(f.creds.mqtt_host, "broker.example");
+	CHECK(mqtt_has_configured_slot(&f.creds));
+}
+
 TEST(mqtt_routing, "UNIT-MQTT-012", "MQTT presets resolve TCP WebSocket authentication topics and timing independently") {
 	Fixture f;
 	MqttEndpoint e;

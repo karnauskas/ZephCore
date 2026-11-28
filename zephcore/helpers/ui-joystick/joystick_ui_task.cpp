@@ -1131,7 +1131,7 @@ void JoystickUITask::adjustScreenOff(int32_t delta_ms)
 void JoystickUITask::cyclePathHashMode()
 {
 	if (!_prefs) return;
-	uint8_t next = (uint8_t)((_prefs->path_hash_mode + 1) % 3);  /* 0→1→2→0 */
+	uint8_t next = _prefs->pathHashMode() == 1 ? 2 : 1;
 	_prefs->path_hash_mode = next;
 	mesh_save_path_hash_mode(next);
 }

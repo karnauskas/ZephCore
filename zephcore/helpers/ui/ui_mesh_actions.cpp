@@ -335,8 +335,7 @@ extern "C" void mesh_handle_ui_actions(void)
 	}
 
 	if (actions & UI_ACTION_PATH_HASH_MODE_SAVE) {
-		uint8_t mode = (uint8_t)atomic_get(&pending_path_hash_mode);
-		if (mode > 2) mode = 2;  /* clamp to valid range (0-2 → 1-3 bytes) */
+		uint8_t mode = effectivePathHashMode((uint8_t)atomic_get(&pending_path_hash_mode));
 		s_mesh->prefs.path_hash_mode = mode;
 		LOG_INF("path_hash_mode=%d (%d bytes per hop)", mode, mode + 1);
 		need_save = true;

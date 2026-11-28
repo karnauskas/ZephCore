@@ -512,6 +512,7 @@ void CommonCLI::handleCommand(uint32_t sender_timestamp, const char* command, ch
 			snprintf(reply, replyCap(sender_timestamp), "not available");
 		} else if (strcmp(command, "antenna probe") == 0) {
 			snprintf(reply, replyCap(sender_timestamp), "%s",
+				!_prefs->antenna_stats ? "Err - antenna.stats is off" :
 				_callbacks->sendAntennaProbe() ? "OK - antenna probe queued" : "Err - packet pool full");
 		} else {
 			stats->command(command, reply, replyCap(sender_timestamp), k_uptime_get_32());
@@ -823,16 +824,16 @@ bool CommonCLI::handleRadioCmd(uint32_t sender_timestamp, const char* command, c
 			       (double)_prefs->freq, bw,
 			       (uint32_t)_prefs->sf, (uint32_t)_prefs->cr);
 		} else if (memcmp(config, "rxdelay", 7) == 0) {
-			snprintf(reply, CLI_REPLY_SIZE, "> adaptive (rxdelay deprecated)");
+			snprintf(reply, CLI_REPLY_SIZE, "Removed - adaptive (rxdelay deprecated)");
 		} else if (memcmp(config, "txdelay", 7) == 0) {
 			float est = _callbacks->getContentionEstimate();
 			float ff = _callbacks->getFloodDelayFactor();
-			snprintf(reply, CLI_REPLY_SIZE, "> adaptive (est=%.1f flood=%.2f)",
+			snprintf(reply, CLI_REPLY_SIZE, "Removed - adaptive (est=%.1f flood=%.2f)",
 				 (double)est, (double)ff);
 		} else if (memcmp(config, "direct.txdelay", 14) == 0) {
-			snprintf(reply, CLI_REPLY_SIZE, "> adaptive (direct.txdelay deprecated)");
+			snprintf(reply, CLI_REPLY_SIZE, "Removed - adaptive (direct.txdelay deprecated)");
 		} else if (memcmp(config, "path.hash.mode", 14) == 0) {
-			snprintf(reply, CLI_REPLY_SIZE, "> %d", (uint32_t)_prefs->path_hash_mode);
+			snprintf(reply, CLI_REPLY_SIZE, "> %u", (unsigned)_prefs->pathHashMode());
 		} else if (strcmp(config, "tx") == 0) {
 			/* Plain number, matching upstream Arduino MeshCore's "> %d". */
 			snprintf(reply, CLI_REPLY_SIZE, "> %d", (int)_prefs->tx_power_dbm);
@@ -981,7 +982,7 @@ bool CommonCLI::handleRadioCmd(uint32_t sender_timestamp, const char* command, c
 			long mode;
 			if (cliNum(config, cliDefaults()->path_hash_mode, &mode) &&
 			    mode >= 0 && mode < 3) {
-				_prefs->path_hash_mode = (uint8_t)mode;
+				_prefs->path_hash_mode = effectivePathHashMode((uint8_t)mode);
 				savePrefs();
 				strcpy(reply, "OK");
 			} else {
@@ -1129,8 +1130,12 @@ void CommonCLI::handleGetCmd(uint32_t sender_timestamp, const char* command, cha
 #if defined(CONFIG_ZEPHCORE_ROLE_REPEATER) || defined(CONFIG_ZEPHCORE_ROLE_COMPANION)
 	} else if (strcmp(config, "pingbot") == 0) {
 		snprintf(reply, CLI_REPLY_SIZE, "> %s", _prefs->pingbot ? "on" : "off");
+	} else if (strcmp(config, "pingbot.nick") == 0) {
+		snprintf(reply, CLI_REPLY_SIZE, "> %s", _prefs->pingbot_nick[0] ? _prefs->pingbot_nick : "off");
 	} else if (strcmp(config, "spingbot") == 0) {
 		snprintf(reply, CLI_REPLY_SIZE, "> %s", _prefs->spingbot ? "on" : "off");
+	} else if (strcmp(config, "antenna.stats") == 0) {
+		snprintf(reply, CLI_REPLY_SIZE, "> %s", _prefs->antenna_stats ? "on" : "off");
 #endif
 	// ZEPHCORE: common reserve policy.
 	} else if (strcmp(config, "power.budget") == 0) {
@@ -1219,7 +1224,14 @@ void CommonCLI::handleGetCmd(uint32_t sender_timestamp, const char* command, cha
 		} else {
 			strcpy(reply, "> unknown");
 		}
-	} else if (memcmp(config, "adc.multiplier", 14) == 0) {
+	} else if (strcmp(config, "adc.multiplier") == 0) {
+		float adc_mult = _board->getAdcMultiplier();
+		if (adc_mult == 0.0f) {
+			strcpy(reply, "Error: unsupported by this board");
+		} else {
+			snprintf(reply, CLI_REPLY_SIZE, "> %.3f", (double)adc_mult);
+		}
+	} else if (strcmp(config, "adc.status") == 0) {
 		float adc_mult = _board->getAdcMultiplier();
 		if (adc_mult == 0.0f) {
 			strcpy(reply, "Error: unsupported by this board");
@@ -1607,6 +1619,24 @@ void CommonCLI::handleSetCmd(uint32_t sender_timestamp, const char* command, cha
 		}
 #endif
 #if defined(CONFIG_ZEPHCORE_ROLE_REPEATER) || defined(CONFIG_ZEPHCORE_ROLE_COMPANION)
+	} else if (strncmp(config, "pingbot.nick ", 13) == 0) {
+		const char *nickname = cliSkipSpace(config + 13);
+		if (!strcmp(nickname, "off") || cliIsDefault(nickname)) nickname = "";
+		else if (nickname[0] != '@' || !nickname[1] ||
+			 strlen(nickname) >= sizeof(_prefs->pingbot_nick) ||
+			 nickname[1 + strspn(nickname + 1, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")]) {
+			strcpy(reply, "Error: use @name (1-16 letters, digits, _ or -), off or default");
+			return;
+		}
+		char previous[sizeof(_prefs->pingbot_nick)];
+		memcpy(previous, _prefs->pingbot_nick, sizeof(previous));
+		strcpy(_prefs->pingbot_nick, nickname);
+		if (_callbacks->savePrefs()) {
+			strcpy(reply, "OK");
+		} else {
+			memcpy(_prefs->pingbot_nick, previous, sizeof(previous));
+			strcpy(reply, "Error: setting not persisted");
+		}
 	} else if (memcmp(config, "pingbot ", 8) == 0 || memcmp(config, "spingbot ", 9) == 0) {
 		bool same_path = config[0] == 's';
 		int on = cliOnOff(config + (same_path ? 9 : 8), same_path ? cliDefaults()->spingbot : cliDefaults()->pingbot);
@@ -1614,6 +1644,15 @@ void CommonCLI::handleSetCmd(uint32_t sender_timestamp, const char* command, cha
 			strcpy(reply, "Error: must be on, off or default");
 		} else {
 			(same_path ? _prefs->spingbot : _prefs->pingbot) = (uint8_t)on;
+			savePrefs();
+			strcpy(reply, "OK");
+		}
+	} else if (memcmp(config, "antenna.stats ", 14) == 0) {
+		int on = cliOnOff(&config[14], cliDefaults()->antenna_stats);
+		if (on < 0) {
+			strcpy(reply, "Error: must be on, off or default");
+		} else {
+			_prefs->antenna_stats = (uint8_t)on;
 			savePrefs();
 			strcpy(reply, "OK");
 		}
@@ -2102,6 +2141,12 @@ void CommonCLI::handleRegionCmd(uint32_t sender_timestamp, char* command, char* 
 	int n = mesh::Utils::parseTextParts(command, parts, 4, ' ');
 	if (n == 1) {
 		_region_map->exportTo(reply, cap);
+		if (sender_timestamp == 0) {
+			unsigned lines = 0;
+			for (const char *p = reply; *p; ++p) lines += *p == '\n';
+			if (lines != unsigned(_region_map->getCount()) + 1)
+				snprintf(reply, cap, "Err - ?? region tree exceeds reply capacity; use region list");
+		}
 	} else if (n >= 2 && strcmp(parts[1], "load") == 0) {
 		_callbacks->startRegionsLoad();
 	} else if (n >= 2 && strcmp(parts[1], "save") == 0) {

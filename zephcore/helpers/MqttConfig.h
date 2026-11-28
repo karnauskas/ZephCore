@@ -31,6 +31,7 @@ bool mqtt_topic(const struct MqttSlot *slot, const struct MqttEndpoint *endpoint
 int mqtt_config_command(struct ObserverCreds *creds, const char *command, char *out, size_t size);
 void mqtt_slot_init(struct MqttSlot *slot, const char *preset);
 void mqtt_migrate_legacy(struct ObserverCreds *creds);
+bool mqtt_has_configured_slot(const struct ObserverCreds *creds);
 #ifdef __cplusplus
 }
 #endif

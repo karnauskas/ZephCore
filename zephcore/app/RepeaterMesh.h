@@ -228,14 +228,14 @@ protected:
 
 #if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_UPLINK)
   // ZEPHCORE: MQTT uplink (app/RepeaterUplink.cpp).
-  bool handleUplinkCommand(const char *command, char *reply);
+  bool handleUplinkCommand(const char *command, char *reply, size_t reply_size, bool local);
   void markUplinkRebootRequired() { _uplink_reboot_required = true; }
-  bool isUplinkEnabled() const { return (_uplink_creds._reserved[0] & 0x01) != 0; }
+  bool isUplinkEnabled() const { return (_uplink_creds.uplink_flags & 0x01) != 0; }
   void setUplinkEnabled(bool en) {
     if (en) {
-      _uplink_creds._reserved[0] |= 0x01;
+      _uplink_creds.uplink_flags |= 0x01;
     } else {
-      _uplink_creds._reserved[0] &= (uint8_t)~0x01;
+      _uplink_creds.uplink_flags &= (uint8_t)~0x01;
     }
   }
   bool saveUplinkCreds();

@@ -75,7 +75,7 @@ void mesh_save_screen_off_secs(uint16_t secs);
  * axis swap are immediate and cheap); these only persist the choice. */
 void mesh_save_display_rotate(bool rotated);
 void mesh_save_input_rotate(bool rotated);
-/* path_hash_mode: 0/1/2 → 1/2/3 bytes per hop appended to outbound flood path */
+/* Path modes 0 and 1 use two bytes per hop. Mode 2 uses three. */
 void mesh_save_path_hash_mode(uint8_t mode);
 /* GPS duty-cycle interval in seconds (0 = always on). Applied live immediately
  * (lightweight); the flash write is deferred to the mesh thread. */

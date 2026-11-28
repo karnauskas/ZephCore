@@ -769,7 +769,7 @@ endchoice
 
 config ZEPHCORE_DEFAULT_TX_POWER_DBM
 	int "Default TX power (dBm)"
-	default 22
+	default 10
 	range -9 22
 	help
 	  Default SX1262 TX power in dBm for fresh devices (no saved prefs).

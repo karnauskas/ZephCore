@@ -104,6 +104,17 @@ void mqtt_migrate_legacy(struct ObserverCreds *c)
 	c->mqtt_configured = 1;
 }
 
+bool mqtt_has_configured_slot(const struct ObserverCreds *c)
+{
+	if (!c->mqtt_configured) return *c->mqtt_host != '\0';
+	for (unsigned i = 0; i < CONFIG_ZEPHCORE_MQTT_CONNECTIONS; ++i) {
+		const char *preset = c->slots[i].preset;
+		if (!strcmp(preset, "custom") ? *c->slots[i].server != '\0' : mqtt_preset_find(preset) != NULL)
+			return true;
+	}
+	return false;
+}
+
 static bool number(const char *text, unsigned max, unsigned *value)
 {
 	if (!isdigit((unsigned char)*text)) return false;

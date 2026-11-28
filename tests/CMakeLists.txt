@@ -2,6 +2,11 @@ cmake_minimum_required(VERSION 3.20)
 project(zephcore_host_tests LANGUAGES C CXX)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(CONFIGURATOR_CLI_SOURCE "${CMAKE_CURRENT_LIST_DIR}/../zephcore/helpers/CommonCLI.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CONFIGURATOR_CLI_SOURCE}")
+execute_process(COMMAND ${Python3_EXECUTABLE}
+  "${CMAKE_CURRENT_LIST_DIR}/support/configurator_boundary.py" "${CONFIGURATOR_CLI_SOURCE}"
+  "${CMAKE_CURRENT_BINARY_DIR}/configurator_cli.inc" COMMAND_ERROR_IS_FATAL ANY)
 set(RXPS_SOURCE "${CMAKE_CURRENT_LIST_DIR}/../zephcore/adapters/radio/LoRaRadio.cpp")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${RXPS_SOURCE}")
 execute_process(COMMAND ${Python3_EXECUTABLE}
@@ -39,6 +44,7 @@ execute_process(COMMAND ${Python3_EXECUTABLE}
 set(PRODUCTION "${CMAKE_CURRENT_LIST_DIR}/../zephcore")
 add_compile_definitions(CONFIG_ZEPHCORE_PACKET_FILTER=1)
 add_executable(zephcore_unit
+  unit/configurator_tests.cpp
   unit/cli_help_tests.cpp
   ${PRODUCTION}/helpers/CliHelp.cpp
   unit/rxps_tests.cpp

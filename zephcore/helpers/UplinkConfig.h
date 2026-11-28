@@ -27,7 +27,7 @@ struct ObserverCreds {
 	char mqtt_user[64];      /* Legacy, unused by identity authentication */
 	char mqtt_password[64];  /* Legacy, unused by identity authentication */
 	char mqtt_iata[8];       /* IATA location code, e.g. "BUD", "BTS", "VIE" */
-	uint8_t  _reserved[1];   /* alignment / future use */
+	uint8_t  uplink_flags;   /* bit 0: repeater uplink enabled */
 	int32_t  lat_e6;          /* latitude  × 1 000 000 (e.g. 47497900 = 47.497900°N) */
 	int32_t  lon_e6;          /* longitude × 1 000 000 (e.g. 19040200 = 19.040200°E) */
 	struct MqttSlot slots[MQTT_CONFIG_SLOTS];

@@ -31,46 +31,76 @@ bool RepeaterMesh::saveUplinkCreds()
 	return observer_creds_save(&_uplink_creds, _store->getBasePath(), &_prefs);
 }
 
-bool RepeaterMesh::handleUplinkCommand(const char *command, char *reply)
+bool RepeaterMesh::handleUplinkCommand(const char *command, char *reply, size_t reply_size, bool local)
 {
-	if (memcmp(command, "get uplink.", 11) == 0) {
-		const char *key = command + 11;
+	if (local && (!strncmp(command, "get mqtt", 8) || !strncmp(command, "set mqtt", 8))) {
+		// The shared parser can read broker credentials, so keep this path on USB.
+		MqttSlot previous{};
+		const int index = command[8] - '1';
+		const bool update = command[0] == 's' && index >= 0 && index < CONFIG_ZEPHCORE_MQTT_CONNECTIONS;
+		const uint8_t configured = _uplink_creds.mqtt_configured;
+		if (update) previous = _uplink_creds.slots[index];
+		const int result = mqtt_config_command(&_uplink_creds, command, reply, reply_size);
+		if (result == 2) {
+			if (!saveUplinkCreds()) {
+				_uplink_creds.slots[index] = previous;
+				_uplink_creds.mqtt_configured = configured;
+				snprintf(reply, reply_size, "Error: save failed");
+			} else {
+				markUplinkRebootRequired();
+				snprintf(reply, reply_size, "OK - reboot to apply");
+			}
+		}
+		if (result) return true;
+	}
+
+	const bool uplink_get = strncmp(command, "get uplink.", 11) == 0;
+	if (uplink_get || strcmp(command, "get wifi.ssid") == 0 || strcmp(command, "get wifi.status") == 0) {
+		const char *key = command + (uplink_get ? 11 : 4);
 		if (strcmp(key, "enable") == 0) {
-			snprintf(reply, CLI_REPLY_SIZE, "> %s", isUplinkEnabled() ? "on" : "off");
+			snprintf(reply, reply_size, "> %s", isUplinkEnabled() ? "on" : "off");
 		} else if (strcmp(key, "wifi.ssid") == 0) {
-			snprintf(reply, CLI_REPLY_SIZE, "> %s", _uplink_creds.wifi_ssid[0] ? _uplink_creds.wifi_ssid : "(not set)");
+			snprintf(reply, reply_size, "> %s", _uplink_creds.wifi_ssid[0] ? _uplink_creds.wifi_ssid : "(not set)");
+		} else if (strcmp(key, "wifi.status") == 0) {
+			snprintf(reply, reply_size, "> %s", zc_wifi_station_is_connected() ? "connected" : "disconnected");
 		} else if (strcmp(key, "mqtt.host") == 0) {
-			snprintf(reply, CLI_REPLY_SIZE, "> %s", _uplink_creds.mqtt_host[0] ? _uplink_creds.mqtt_host : "(not set)");
+			snprintf(reply, reply_size, "> %s", _uplink_creds.mqtt_host[0] ? _uplink_creds.mqtt_host : "(not set)");
 		} else if (strcmp(key, "mqtt.port") == 0) {
-			snprintf(reply, CLI_REPLY_SIZE, "> %u", (unsigned)_uplink_creds.mqtt_port);
+			snprintf(reply, reply_size, "> %u", (unsigned)_uplink_creds.mqtt_port);
 		} else if (strcmp(key, "mqtt.tls") == 0) {
-			snprintf(reply, CLI_REPLY_SIZE, "> %u", (unsigned)_uplink_creds.mqtt_tls);
+			snprintf(reply, reply_size, "> %u", (unsigned)_uplink_creds.mqtt_tls);
 		} else if (strcmp(key, "mqtt.user") == 0) {
-			snprintf(reply, CLI_REPLY_SIZE, "> v1_%s", _uplink_pubkey_hex);
+			snprintf(reply, reply_size, "> v1_%s", _uplink_pubkey_hex);
 		} else if (strcmp(key, "mqtt.iata") == 0) {
-			snprintf(reply, CLI_REPLY_SIZE, "> %s", _uplink_creds.mqtt_iata[0] ? _uplink_creds.mqtt_iata : "(not set)");
+			snprintf(reply, reply_size, "> %s", _uplink_creds.mqtt_iata[0] ? _uplink_creds.mqtt_iata : "(not set)");
 		} else if (strcmp(key, "mqtt.status") == 0) {
-			mqtt_publisher_format_status(reply, CLI_REPLY_SIZE);
+			mqtt_publisher_format_status(reply, reply_size);
 		} else if (strcmp(key, "status") == 0) {
-			snprintf(reply, CLI_REPLY_SIZE, "> enabled=%s wifi=%s mqtt=%s reboot_required=%s",
+			snprintf(reply, reply_size, "> enabled=%s wifi=%s mqtt=%s reboot_required=%s",
 				 isUplinkEnabled() ? "yes" : "no",
 				 zc_wifi_station_is_connected() ? "up" : "down",
 				 mqtt_publisher_is_connected() ? "up" : "down",
 				 _uplink_reboot_required ? "yes" : "no");
 		} else {
-			snprintf(reply, CLI_REPLY_SIZE, "unknown config: uplink.%s", key);
+			snprintf(reply, reply_size, "unknown config: uplink.%s", key);
 		}
 		return true;
 	}
 
-	if (memcmp(command, "set uplink.", 11) == 0) {
-		const char *cfg = command + 11;
-		const char *val = strchr(cfg, ' ');
-		if (!val) {
+	if (strncmp(command, "set ", 4) == 0) {
+		const char *cfg = command + 4;
+		const bool uplink_set = strncmp(cfg, "uplink.", 7) == 0;
+		if (uplink_set) cfg += 7;
+		const int key_len = (int)strcspn(cfg, " ");
+		const bool wifi_ssid = key_len == 9 && memcmp(cfg, "wifi.ssid", 9) == 0;
+		const bool wifi_psk = key_len == 8 && memcmp(cfg, "wifi.psk", 8) == 0;
+		if (!uplink_set && !wifi_ssid && !wifi_psk) return false;
+
+		const char *val = cfg + key_len;
+		if (!*val) {
 			strcpy(reply, "Error: value required");
 			return true;
 		}
-		int key_len = (int)(val - cfg);
 		val++;
 
 		if (key_len == 6 && memcmp(cfg, "enable", 6) == 0) {
@@ -82,9 +112,9 @@ bool RepeaterMesh::handleUplinkCommand(const char *command, char *reply)
 				strcpy(reply, "Error: must be on or off");
 				return true;
 			}
-		} else if (key_len == 9 && memcmp(cfg, "wifi.ssid", 9) == 0) {
+		} else if (wifi_ssid) {
 			StrHelper::strncpy(_uplink_creds.wifi_ssid, val, sizeof(_uplink_creds.wifi_ssid));
-		} else if (key_len == 8 && memcmp(cfg, "wifi.psk", 8) == 0) {
+		} else if (wifi_psk) {
 			StrHelper::strncpy(_uplink_creds.wifi_psk, val, sizeof(_uplink_creds.wifi_psk));
 		} else if (key_len == 9 && memcmp(cfg, "mqtt.host", 9) == 0) {
 			StrHelper::strncpy(_uplink_creds.mqtt_host, val, sizeof(_uplink_creds.mqtt_host));
@@ -105,7 +135,7 @@ bool RepeaterMesh::handleUplinkCommand(const char *command, char *reply)
 		} else if (key_len == 9 && memcmp(cfg, "mqtt.iata", 9) == 0) {
 			StrHelper::strncpy(_uplink_creds.mqtt_iata, val, sizeof(_uplink_creds.mqtt_iata));
 		} else {
-			snprintf(reply, CLI_REPLY_SIZE, "unknown config: uplink.%.*s", key_len, cfg);
+			snprintf(reply, reply_size, "unknown config: uplink.%.*s", key_len, cfg);
 			return true;
 		}
 
