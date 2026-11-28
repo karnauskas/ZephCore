@@ -50,11 +50,14 @@ execute_process(COMMAND "${Python3_EXECUTABLE}"
   "${LORA_RADIO_ZC}" "${CMAKE_CURRENT_BINARY_DIR}/lora_radio_zc.inc"
   "${SX126X_ZC}" "${CMAKE_CURRENT_BINARY_DIR}/sx126x_zc.inc"
   COMMAND_ERROR_IS_FATAL ANY)
+add_compile_definitions(CONFIG_ZEPHCORE_PACKET_FILTER=1)
 add_executable(zephcore_unit
   unit/cli_help_tests.cpp
   ${PRODUCTION}/helpers/CliHelp.cpp
   unit/rxps_tests.cpp
   ${PRODUCTION}/helpers/RxPowerSaving.cpp
+  unit/packet_filter_tests.cpp
+  ${PRODUCTION}/helpers/PacketFilter.cpp
   unit/forward_filter_tests.cpp
   support/mac_boundary.cpp
   ${PRODUCTION}/helpers/ForwardFilter.cpp

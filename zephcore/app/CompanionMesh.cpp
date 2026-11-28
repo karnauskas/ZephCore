@@ -122,8 +122,31 @@ void CompanionMesh::begin()
 
 bool CompanionMesh::allowPacketForward(const mesh::Packet *packet)
 {
-	return mesh::offgridActive(prefs) && allowFilteredForward(packet, prefs.forward_filters);
+	if (!mesh::offgridActive(prefs)) return false;
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+	if (!allowFilteredForward(packet,prefs.forward_filters)) return false;
+	if (prefs.packet_filter.enabled && packet->isRouteFlood())
+		return packet_filter.allow(*packet,prefs.packet_filter,_ms->getMillis(),getRTCClock()->getCurrentTime(),
+			_radio->getEstAirtimeFor(packet->getRawLength()),false,getRNG()->nextInt(0,UINT32_MAX));
+#endif
+	return true;
 }
+
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+mesh::DispatcherAction CompanionMesh::onRecvPacket(mesh::Packet *packet)
+{
+	auto action = BaseChatMesh::onRecvPacket(packet);
+	if (action == ACTION_RELEASE && mesh::offgridActive(prefs) && prefs.packet_filter.enabled && prefs.packet_filter.cancel_duplicates) {
+		uint32_t airtime;
+		unsigned cancelled = cancelPendingFlood(*packet,prefs.packet_filter.dryrun,airtime);
+		if (cancelled) {
+			packet_filter.recordDuplicate(prefs.packet_filter,airtime,cancelled);
+			if (!prefs.packet_filter.dryrun) getContentionTracker().extractDupeCount(mesh::ContentionTracker::computePacketHash32(packet));
+		}
+	}
+	return action;
+}
+#endif
 
 bool CompanionMesh::isOffgridActive() const
 {

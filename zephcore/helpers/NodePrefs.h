@@ -14,6 +14,7 @@
 #include "RadioCheckpoint.h"
 #include "PrivacyEngine.h"
 #include "ForwardFilter.h"
+#include "PacketFilter.h"
 #include "RxPowerSaving.h"
 
 /* LEDS_RADIO_* / LEDS_HB_* mode values for the leds_radio_mode and leds_hb_mode
@@ -116,6 +117,9 @@ struct NodePrefs {
 	ObserverCreds *uplink_creds; // Runtime binding for JSON-only network settings.
 	PrivacyPrefs privacy; // JSON-only companion location policy
 	ForwardFilters forward_filters; // JSON-only forwarding policy
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+	PacketFilterPrefs packet_filter; // JSON-only advanced forwarding policy
+#endif
 	RxPowerSavingPrefs rxps; // JSON-only RX timing; rxduty is the enable switch
 	RadioCheckpoint radio_checkpoint; // JSON-only startup recovery state
 	/* ---- Common fields (both roles) ---- */
@@ -402,6 +406,9 @@ static inline void sanitizeNodePrefs(NodePrefs* p) {
 	p->led_brightness      = clampPref<uint8_t>(p->led_brightness, 0, 100);
 	p->pingbot = saneBool<uint8_t>(p->pingbot, 0);
 	p->spingbot = saneBool<uint8_t>(p->spingbot, 0);
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+	if (!packetFilterValid(p->packet_filter)) packetFilterDefaults(p->packet_filter);
+#endif
 	p->forward_filters.one_byte = saneBool<uint8_t>(p->forward_filters.one_byte, 0);
 	p->forward_filters.data = saneBool<uint8_t>(p->forward_filters.data, 1);
 	p->forward_filters.public_channel = saneBool<uint8_t>(p->forward_filters.public_channel, 0);
@@ -485,6 +492,9 @@ static inline void sanitizeNodePrefs(NodePrefs* p) {
 static inline void initNodePrefs(NodePrefs* prefs) {
 	memset(prefs, 0, sizeof(NodePrefs));
 	prefs->forward_filters.data = 1;
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+	packetFilterDefaults(prefs->packet_filter);
+#endif
 	prefs->airtime_factor = 9.0f;  /* Arduino formula: duty% = 100 / (af + 1) → 10% */
 	prefs->node_lat = 0.0;
 	prefs->node_lon = 0.0;
@@ -504,7 +514,7 @@ static inline void initNodePrefs(NodePrefs* prefs) {
 	prefs->tx_power_dbm = mesh::LoRaConfig::TX_POWER_DBM;
 	prefs->disable_fwd = 0;
 	prefs->advert_interval = 0;       // 0 = periodic local advert off; else minutes = value * 2
-	prefs->flood_advert_interval = 47;  // hours
+	prefs->flood_advert_interval = 0;   // 0 = periodic flood advert off; else hours
 	prefs->rx_delay_base = 0.0f;
 	/* Unused (reactive backoff retired); 0.2 is the old default, so firmware
 	 * from before the retirement gets its default after a downgrade. */

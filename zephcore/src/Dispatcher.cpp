@@ -325,6 +325,29 @@ void Dispatcher::checkRecv() {
   }
 }
 
+// ZEPHCORE: exact payload/scope match and equal-or-further hop progress; no hash-only match.
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+unsigned Dispatcher::cancelPendingFlood(const Packet &received, bool dryrun, uint32_t &airtime) {
+  airtime = 0;
+  if (!received.isRouteFlood() || !Packet::isValidPathLen(received.path_len) || received.payload_len > sizeof(received.payload)) return 0;
+  unsigned count = 0;
+  for (int i = _mgr->getOutboundTotal() - 1; i >= 0; --i) {
+    Packet *queued = _mgr->getOutboundByIdx(i);
+    if (!queued || !(queued->forwarding_state & 1) || (dryrun && (queued->forwarding_state & 2)) ||
+        queued->header != received.header || queued->payload_len != received.payload_len ||
+        queued->getPathHashSize() != received.getPathHashSize() ||
+        queued->getPathHashCount() > received.getPathHashCount() ||
+        (queued->hasTransportCodes() && memcmp(queued->transport_codes,received.transport_codes,sizeof(queued->transport_codes))) ||
+        memcmp(queued->payload,received.payload,received.payload_len)) continue;
+    airtime += _radio->getEstAirtimeFor(queued->getRawLength());
+    ++count;
+    if (dryrun) queued->forwarding_state |= 2;
+    else releasePacket(_mgr->removeOutboundByIdx(i));
+  }
+  return count;
+}
+#endif
+
 void Dispatcher::processRecvPacket(Packet* pkt) {
   DispatcherAction action = onRecvPacket(pkt);
   if (action == ACTION_RELEASE) {
@@ -335,6 +358,9 @@ void Dispatcher::processRecvPacket(Packet* pkt) {
     uint8_t priority = (action >> 24) - 1;
     uint32_t _delay = action & 0xFFFFFF;
 
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+    pkt->forwarding_state = 1;  // ZEPHCORE: received packet queued for forwarding
+#endif
     queueRetransmit(pkt, priority, _delay);  // ZEPHCORE: overridable (forwarder role)
   }
 }
@@ -656,6 +682,9 @@ Packet* Dispatcher::obtainNewPacket() {
     pkt->payload_len = pkt->path_len = 0;
     pkt->_snr = 0;
     pkt->privacy_generation = 0;  // ZEPHCORE: pool slots retain their previous contents
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+    pkt->forwarding_state = 0;  // ZEPHCORE
+#endif
   }
   return pkt;
 }

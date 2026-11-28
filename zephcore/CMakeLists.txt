@@ -376,6 +376,9 @@ target_include_directories(app PRIVATE
 
 # ========== Core Sources (both roles) ==========
 target_sources(app PRIVATE helpers/CliHelp.cpp)
+if(CONFIG_ZEPHCORE_PACKET_FILTER)
+  target_sources(app PRIVATE helpers/PacketFilter.cpp helpers/ForwardFilter.cpp)
+endif()
 target_sources(app PRIVATE
   src/ContentionTracker.cpp
   src/Dispatcher.cpp
@@ -400,7 +403,6 @@ target_sources(app PRIVATE
   helpers/MeshTimeSync.cpp
   helpers/PowerBudget.cpp
   helpers/PingBot.cpp
-  helpers/ForwardFilter.cpp
   helpers/RxPowerSaving.cpp
   # Captures the reset cause before anything consumes it; every role needs it
   # at boot, so it is never conditional.

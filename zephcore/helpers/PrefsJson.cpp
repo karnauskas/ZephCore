@@ -71,6 +71,45 @@ public:
 	explicit RadioCheckpointJson(RadioCheckpoint *c) : _c(c) {}
 };
 
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+class PacketFilterRateJson : public ConfigSerializer {
+	PacketFilterRate &_r;
+	void structure() override { def("limit",_r.limit); def("seconds",_r.seconds); def("soft",_r.soft); def("hops",_r.hops); }
+public: explicit PacketFilterRateJson(PacketFilterRate &r):_r(r) {}
+};
+class PacketFilterRuleJson : public ConfigSerializer {
+	PacketFilterRule &_r;
+	void structure() override { def("pattern",_r.pattern,sizeof(_r.pattern)); def("seconds",_r.seconds); def("probability",_r.probability); }
+public: explicit PacketFilterRuleJson(PacketFilterRule &r):_r(r) {}
+};
+class PacketFilterPrefixJson : public ConfigSerializer {
+	PacketFilterPrefix &_p;
+	void structure() override { def("bytes",(void *)_p.bytes,sizeof(_p.bytes)); def("length",_p.length); }
+public: explicit PacketFilterPrefixJson(PacketFilterPrefix &p):_p(p) {}
+};
+class PacketFilterJson : public ConfigSerializer {
+	PacketFilterPrefs &_p;
+	void structure() override {
+		def("enabled",_p.enabled); def("dryrun",_p.dryrun); def("hash",_p.hash_bytes);
+		def("malformed",_p.malformed); def("flow",_p.flow); def("cancel",_p.cancel_duplicates);
+		def("advert_hours",_p.advert_hours); def("age_minutes",_p.age_minutes);
+		def("reply_limit",_p.reply_limit); def("reply_seconds",_p.reply_seconds);
+		def("flow_threshold",_p.flow_threshold); def("flow_interval",_p.flow_interval); def("flow_decay",_p.flow_decay);
+		char key[16];
+		for (unsigned i=0;i<12;++i) { snprintf(key,sizeof(key),"rate%u",i); PacketFilterRateJson r(_p.rates[i]); def(key,r); }
+		for (unsigned i=0;i<16;++i) { snprintf(key,sizeof(key),"channel%u",i); def(key,_p.channels[i],sizeof(_p.channels[i])); }
+		for (unsigned i=0;i<4;++i) { snprintf(key,sizeof(key),"watch%u",i); def(key,_p.watch[i],sizeof(_p.watch[i])); }
+		for (unsigned i=0;i<8;++i) {
+			snprintf(key,sizeof(key),"sender%u",i); PacketFilterRuleJson sender(_p.senders[i]); def(key,sender);
+			snprintf(key,sizeof(key),"text%u",i); PacketFilterRuleJson text(_p.texts[i]); def(key,text);
+			snprintf(key,sizeof(key),"path%u",i); PacketFilterPrefixJson path(_p.paths[i]); def(key,path);
+		}
+	}
+public: explicit PacketFilterJson(PacketFilterPrefs &p):_p(p) {}
+};
+
+#endif
+
 class ZcCommonJson : public ConfigSerializer {
 	RadioCheckpointJson _recovery;
 protected:
@@ -84,6 +123,9 @@ protected:
 		def("filter_1byte", _p->forward_filters.one_byte);
 		def("filter_data", _p->forward_filters.data);
 		def("filter_public", _p->forward_filters.public_channel);
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+		PacketFilterJson packet_filter(_p->packet_filter); def("packet_filter",packet_filter);
+#endif
 		def("power_budget", _p->adaptive_power);
 		def("immune", _p->immune);
 		def("winter", _p->winter);

@@ -8,6 +8,13 @@ longer repeated.
 
 ---
 
+New and reset preferences default both `advert.interval` and
+`flood.advert.interval` to `0`. Existing saved intervals are preserved. With both
+at zero, repeaters are hidden from node discovery.
+
+Repeater and room-server builds without a LoRa device now compile: the unused
+mesh event loop is excluded along with its radio-dependent role state.
+
 MQTT status `firmware_version` now includes the Git commit and `-dirty` marker
 for observers and repeater uplinks, matching text version responses.
 
@@ -19,6 +26,26 @@ prints the full list; app and mesh replies include `help <start>` continuations.
 
 The XIAO ESP32-S3 + WIO-SX1262 now reports `Xiao S3 WIO` as its hardware
 model, matching original firmware in MQTT, board queries and BLE information.
+
+## Additional packet filters
+
+Repeater forwarding gains opt-in hop/rate, advert-origin,
+path, channel and readable-content filters, with dry-run and airtime diagnostics.
+REQ budgets are independent per observable source/destination pair, so one poller
+cannot consume the whole type's allowance. Added configurable group-text flow
+scoring, repeater reply-trigger controls, and cancellation of eligible pending
+flood duplicates. New enforcement starts off; the existing three filter switches
+and saved choices are preserved. Settings use `prefs.json` only. Off-grid companions
+can include the same engine with `boards/common/packet_filter.conf`; default companion
+images omit filtering. `filter 1byte`, `filter data` and `filter public` now share
+the same build flag and help section as the other filters. Saved switch values
+remain preserved when the feature is compiled out.
+
+Start with `filter dryrun on`, then `filter on`, and inspect `filter status` and
+`filter stats`. Enable scoring/cancellation separately with `filter flow on` and
+`filter cancel on`. Source attribution is limited by the wire format; full tables
+pass new sources rather than starving unrelated traffic. Flow thresholds remain
+hardware-unverified. See [CLI details](../docs/CLI_commands.md#advanced-forwarding-and-abuse-filters).
 
 ## Bluetooth updates for ESP32 companions
 

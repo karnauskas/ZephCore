@@ -62,6 +62,10 @@ public:
   uint32_t _zc_queued_ms;
   uint32_t _zc_queue_delay_ms;
 #endif
+  // ZEPHCORE: bit 0 forwarded, bit 1 duplicate cancellation observed.
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+  uint8_t forwarding_state = 0;
+#endif
   uint32_t privacy_generation = 0;  // ZEPHCORE: local-only location policy generation
 
   /**

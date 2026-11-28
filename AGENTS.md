@@ -59,6 +59,66 @@ Use its documented forwarding semantics, defaults and command responses:
   Update architecture, CLI documentation and release notes with the implementation.
 - Recheck upstream payload assignments and command names before porting reserved-type filters.
 
+## Requested integration: Dutch-MeshCore packet filtering and abuse controls
+
+Extend the existing forwarding filters using the
+[Dutch-MeshCore packet filter reference](https://github.com/Dutch-MeshCore/MeshCore/blob/dmc-dev/docs/packet_filter_reference.md).
+Review its implementation as well as the reference, and record the reviewed commit before porting.
+This integration also requires the additional controls below; the reference alone does not provide them.
+
+- Cover per-type hop ceilings, configurable rate windows and optional soft cutoffs, per-origin advert
+  windows, path-prefix blocking, minimum path-hash width, channel blocking, malformed group-text
+  validation, sender/text rules with throttling and probabilistic decisions, watched named channels,
+  and message-age checks. Preserve the reference's bounds and documented command semantics where
+  compatible with ZephCore; document deliberate differences and verify current payload assignments.
+- Add the corresponding `filter` subcommands, `filter help`, configuration/status queries and per-reason
+  diagnostics through local and authorized remote CLI. Keep settings separate from runtime counters.
+  Include per-type, source/flow, rule and estimated saved-airtime statistics; use saturating counters
+  and bounded replies. Distinguish actual airtime savings from estimates in dry-run mode.
+- Support persisted enable/disable and dry-run controls for the additional filters, with new enforcement
+  disabled by default. Reconcile these with SaveMeshcore's existing `filter 1byte|data|public` controls:
+  preserve their syntax, defaults and explicit saved choices rather than silently replacing or disabling
+  them. Specify which controls `filter reset` resets; keep resetting settings distinct from `clear stats`.
+- **Source fairness is required.** Do not copy a single shared bucket for each packet type as the sole
+  rate limiter. Per-type configuration must apply to independent source/flow budgets where attribution
+  is available, so one busy source cannot consume every other source's allowance. Reproduce the
+  approximately 19-second REQ poller as a regression scenario and prove unrelated REQs still pass.
+  Any aggregate emergency cap must be separate, documented, and assessed for the same starvation flaw.
+- **M5 — per-pair REQ limiting:** key request budgets by the observable requester/destination pair and
+  packet class. Repeated polling of one destination must not exhaust another pair's budget. State what
+  identity information is actually present on the wire: short hashes can collide and are not verified
+  identities. Define bounded behavior for collisions, unidentifiable traffic, table exhaustion and expiry;
+  never fall back silently to a shared type-wide bucket that recreates starvation.
+- **M3 — GRP_TXT flow scoring:** detect sustained data-like use of group text with bounded per-flow
+  evidence such as cadence, size/airtime and repetition, rather than treating every GRP_TXT equally or
+  relying only on sender names and text patterns. Define attribution, scoring, decay and thresholds;
+  test legitimate conversation and burst traffic for false positives. Do not claim authenticated source
+  identity from a displayed sender name or attempt to inspect channels without their keys.
+- **M8 — reply limiting:** bound locally generated replies by requester and request class to prevent
+  request-driven amplification. Forwarding filters alone do not cover this path. Preserve authorized
+  administration and protocol-required responses; document the policy for unknown/spoofable identities.
+  The reference's direct-route forwarding bypass must not bypass these local reply controls.
+- **M10 — duplicate-heard cancellation:** suppress an eligible pending flood retransmission when a
+  qualifying duplicate is heard before TX. Implement cancellation in the dispatcher/queue owner on the
+  main thread. Define packet matching, scope/path conditions and airtime accounting; release the queued
+  packet exactly once. Do not cancel an unrelated packet, a locally originated message, a required direct
+  reply or an already-started transmission. Cover multiple duplicates and the receive/TX boundary.
+- Preserve direct-route and known-ACL priority forwarding exemptions where applicable, without allowing
+  exemptions to evade the separately specified abuse controls. Validate lengths, packed path widths and
+  whole-entry prefix alignment before reading packet fields. Resolve channel-hash collisions with MAC
+  verification before applying a channel-specific rule. Decrypt only readable channels when a configured
+  content rule requires it; sender names remain untrusted text. Age checks require a valid wall clock;
+  rate windows, scoring decay and cache expiry use monotonic time.
+- Persist settings only in `prefs.json`, never the reference's `/filter_prefs` or frozen binary codecs.
+  Keep counters, advert caches, rate/flow state and pending-cancellation state in bounded RAM tables;
+  add no heap allocations in the packet path, polling loops, periodic reboots or hardware watchdogs.
+  Put policy in the common path for forwarding roles across boards; preserve non-forwarding roles.
+- Add host tests for CLI/persistence compatibility, dry-run parity, malformed/truncated inputs, hash and
+  identity collisions, independent source/pair budgets, the 19-second poller, table churn/exhaustion,
+  scoring decay and false positives, reply amplification, and duplicate cancellation/packet ownership.
+  Report per-role flash/RAM costs and hardware verification. Update architecture, CLI/help and release
+  notes with implementation; record any changed invariant or compatibility decision in an ADR.
+
 ## Requested integration: EasySkyMesh power saving
 
 Integrate the power-saving features described by

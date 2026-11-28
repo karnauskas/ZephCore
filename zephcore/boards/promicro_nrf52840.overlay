@@ -1,0 +1,14 @@
+&i2c0 {
+	status = "okay";
+
+	ina3221: ina3221@40 {
+		compatible = "ti,ina3221";
+		reg = <0x40>;
+		status = "okay";
+		/* Shunt resistor values in milliohms (100 = 0.1 ohm, 50 = 0.05 ohm) */
+		shunt-resistors = <100 100 100>;
+		/* Enable all 3 channels (1 = enabled, 0 = disabled) */
+		enable-channel = <1 1 1>;
+	};
+};
+

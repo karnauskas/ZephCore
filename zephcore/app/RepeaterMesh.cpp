@@ -602,7 +602,9 @@ void RepeaterMesh::sendFloodReply(mesh::Packet* packet, unsigned long delay_mill
 bool RepeaterMesh::allowPacketForward(const mesh::Packet *packet) {
   if (_prefs.disable_fwd) return false;
   // ZEPHCORE: forwarding-only filters, shared with off-grid companions.
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
   if (!allowFilteredForward(packet, _prefs.forward_filters)) return false;
+#endif
   if (packet->isRouteFlood()
       && mesh::isFloodHopLimitExceeded(packet, _prefs.flood_max, _prefs.flood_max_unscoped, _prefs.flood_max_advert, _prefs.repeat_all)) {
     return false;
@@ -641,6 +643,22 @@ bool RepeaterMesh::allowPacketForward(const mesh::Packet *packet) {
     }
   }
   if (!roleAllowsForward(packet)) return false;
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+  if (_prefs.packet_filter.enabled && packet->isRouteFlood()) {
+    bool priority = false;
+    uint8_t type = packet->getPayloadType();
+    if ((type == PAYLOAD_TYPE_REQ || type == PAYLOAD_TYPE_RESPONSE || type == PAYLOAD_TYPE_TXT_MSG || type == PAYLOAD_TYPE_PATH) &&
+        packet->payload_len >= 2 + CIPHER_MAC_SIZE + CIPHER_BLOCK_SIZE) {
+      priority = acl.getClient(packet->payload,1) || acl.getClient(packet->payload+1,1);
+    } else if (type == PAYLOAD_TYPE_ANON_REQ && packet->payload_len >= 33) {
+      priority = acl.getClient(packet->payload,1) || acl.getClient(packet->payload+1,PUB_KEY_SIZE);
+    }
+    if (!_packet_filter.allow(*packet,_prefs.packet_filter,_ms->getMillis(),getRTCClock()->getCurrentTime(),
+        _radio->getEstAirtimeFor(packet->getRawLength()),priority,getRNG()->nextInt(0,UINT32_MAX))) {
+      return false;
+    }
+  }
+#endif
   if (packet->isRouteFlood() && _filter.overLimit(packet, now)) {
     return false;
   }
@@ -791,12 +809,28 @@ mesh::DispatcherAction RepeaterMesh::onRecvPacket(mesh::Packet* pkt) {
   } else {
     recv_pkt_region = nullptr;
   }
-  return Mesh::onRecvPacket(pkt);
+  auto action = Mesh::onRecvPacket(pkt);
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+  if (action == ACTION_RELEASE && _prefs.packet_filter.enabled && _prefs.packet_filter.cancel_duplicates) {
+    uint32_t airtime;
+    unsigned cancelled = cancelPendingFlood(*pkt,_prefs.packet_filter.dryrun,airtime);
+    if (cancelled) {
+      _packet_filter.recordDuplicate(_prefs.packet_filter,airtime,cancelled);
+      if (!_prefs.packet_filter.dryrun) getContentionTracker().extractDupeCount(mesh::ContentionTracker::computePacketHash32(pkt));
+    }
+  }
+#endif
+  return action;
 }
 
 // ZEPHCORE: ours. Bounded request parsing.
 void RepeaterMesh::onAnonDataRecv(mesh::Packet* packet, const uint8_t* secret, const mesh::Identity& sender, uint8_t* data, size_t len) {
   if (packet->getPayloadType() == PAYLOAD_TYPE_ANON_REQ) {
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+    ClientInfo *known = acl.getClient(sender.pub_key,PUB_KEY_SIZE);
+    if (len < 5 || !_packet_filter.allowReply(_prefs.packet_filter,sender.pub_key,
+        0x40 | (data[4] < ' ' ? data[4] : 0),_ms->getMillis(),known && known->isAdmin() && (data[4]==0 || data[4]>=' '))) return;
+#endif
     uint32_t timestamp;
     memcpy(&timestamp, data, 4);
 
@@ -921,6 +955,10 @@ void RepeaterMesh::onPeerDataRecv(mesh::Packet *packet, uint8_t type, int sender
   ClientInfo* client = acl.getClientByIdx(i);
 
   if (type == PAYLOAD_TYPE_REQ) { // request (from a Known admin client!)
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+    if (len < 5 || !_packet_filter.allowReply(_prefs.packet_filter,client->id.pub_key,
+        data[4],_ms->getMillis(),false)) return;
+#endif
     uint32_t timestamp;
     memcpy(&timestamp, data, 4);
 
@@ -1472,6 +1510,9 @@ void RepeaterMesh::saveIdentity(const mesh::LocalIdentity& new_id) {
 
 // ZEPHCORE: ours. Also clears the radio adapter counters.
 void RepeaterMesh::clearStats() {
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+  _packet_filter.resetStats();
+#endif
   auto& radio_driver = getRadioDriver(_radio);
   radio_driver.resetStats();
   radio_driver.resetDutyCycleTimeoutRestarts();

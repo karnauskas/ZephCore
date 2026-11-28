@@ -31,9 +31,13 @@ void init_pool() {
 
 mesh::Packet* StaticPoolPacketManager::allocNew() {
   init_pool();  // ZEPHCORE
-  // ZEPHCORE: count the misses (getAllocFails()).
+  // ZEPHCORE: count the misses (getAllocFails()); provenance belongs to this
+  // allocation, not the previous pool user.
   mesh::Packet* pkt = unused.removeByIdx(0);  // just get first one (returns NULL if empty)
   if (pkt == NULL && alloc_fails < UINT32_MAX) alloc_fails++;
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+  if (pkt) pkt->forwarding_state = 0;
+#endif
   return pkt;
 }
 

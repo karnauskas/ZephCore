@@ -39,6 +39,9 @@ class MeshTimeSync;
 class CommonCLICallbacks {
 public:
 	virtual bool savePrefs() = 0;
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+	virtual PacketFilter *getPacketFilter() { return nullptr; }
+#endif
 	virtual AntennaStats* getAntennaStats() { return nullptr; }
 	virtual bool sendAntennaProbe() { return false; }
 	virtual void formatImmuneStatus(char *reply, size_t size) {

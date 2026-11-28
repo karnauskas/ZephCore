@@ -302,6 +302,31 @@ config ZEPHCORE_MQTT_CONNECTIONS
 	  chosen SRAM for worker stacks. Smaller SRAM without PSRAM supports
 	  one slot; the remaining builds support two.
 
+config ZEPHCORE_PACKET_FILTER
+	bool "Forwarding and abuse filters"
+	depends on ZEPHCORE_ROLE_REPEATER || ZEPHCORE_ROLE_COMPANION
+	default y if ZEPHCORE_ROLE_REPEATER
+	help
+	  Includes the 1byte, data and public forwarding switches, plus bounded
+	  source/pair rate limits, content and flow rules, reply controls
+	  and duplicate-heard cancellation. Advanced enforcement starts disabled;
+	  the data forwarding switch defaults on.
+	  Companion builds can opt in; the engine costs additional flash and RAM.
+
+config ZEPHCORE_FILTER_FLOW_SLOTS
+	int "Packet filter source/flow/reply entries"
+	depends on ZEPHCORE_PACKET_FILTER
+	range 8 32
+	default 16 if $(dt_chosen_reg_size_int,$(DT_CHOSEN_Z_SRAM)) <= 65536
+	default 32
+
+config ZEPHCORE_FILTER_ADVERT_SLOTS
+	int "Packet filter advert origin entries"
+	depends on ZEPHCORE_PACKET_FILTER
+	range 8 256
+	default 16 if $(dt_chosen_reg_size_int,$(DT_CHOSEN_Z_SRAM)) <= 65536
+	default 64
+
 config ZEPHCORE_NTP_SERVER
 	string "NTP server"
 	depends on SNTP

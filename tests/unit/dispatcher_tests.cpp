@@ -416,4 +416,48 @@ TEST(dispatch_peer_hold, "UNIT-DISPATCH-029", "A hold for another radio defers T
     d.peer_receiving = false; clock.now += 100; d.loop();
     CHECK(radio.attempts == 1);
     radio.completion = true; d.loop(); CHECK(pool.getFreeCount() == 32);
+
+TEST(dispatch_cancel_forward,"UNIT-PFILTER-009","Duplicate heard cancels only matching queued forwarded floods with exactly once ownership") {
+    Fixture f; f.begin();
+    auto pending=f.packet(); pending->path_len=1; pending->path[0]=1; pending->forwarding_state=1;
+    mesh::Packet heard=*pending;
+    f.dispatcher.sendPacket(pending,2,1000);
+    auto local=f.packet(); local->path_len=1; local->path[0]=1;
+    f.dispatcher.sendPacket(local,2,1000);
+    uint32_t airtime=0;
+    CHECK(f.dispatcher.cancelPendingFlood(heard,true,airtime)==1 && airtime==100);
+    CHECK(f.pool.getOutboundTotal()==2);
+    CHECK(f.dispatcher.cancelPendingFlood(heard,true,airtime)==0);
+    CHECK(f.dispatcher.cancelPendingFlood(heard,false,airtime)==1 && airtime==100);
+    CHECK(f.pool.getOutboundTotal()==1 && f.pool.getFreeCount()==31);
+    CHECK(f.dispatcher.cancelPendingFlood(heard,false,airtime)==0);
+    f.clock.now=1100; f.dispatcher.loop();
+    CHECK(f.dispatcher.cancelPendingFlood(heard,false,airtime)==0);
+    f.complete(); CHECK(f.pool.getFreeCount()==32);
+}
+TEST(dispatch_cancel_boundaries,"UNIT-PFILTER-010","Cancellation preserves other scopes payloads routes hop progress and already started TX") {
+    Fixture f; f.begin();
+    auto p=f.packet(PAYLOAD_TYPE_TXT_MSG,ROUTE_TYPE_TRANSPORT_FLOOD);
+    p->path_len=2; p->path[0]=1; p->path[1]=2; p->transport_codes[0]=12; p->forwarding_state=1;
+    mesh::Packet heard=*p;
+    f.dispatcher.sendPacket(p,2,1000); uint32_t air;
+    heard.transport_codes[0]=13; CHECK(!f.dispatcher.cancelPendingFlood(heard,false,air)); heard=*p;
+    heard.payload[0]^=1; CHECK(!f.dispatcher.cancelPendingFlood(heard,false,air)); heard=*p;
+    heard.path_len=1; CHECK(!f.dispatcher.cancelPendingFlood(heard,false,air)); heard=*p;
+    heard.header=(heard.header&~3)|ROUTE_TYPE_DIRECT; CHECK(!f.dispatcher.cancelPendingFlood(heard,false,air)); heard=*p;
+    f.clock.now=1100; f.dispatcher.loop();
+    CHECK(f.radio.attempts==1 && !f.dispatcher.cancelPendingFlood(heard,false,air));
+    f.complete(); CHECK(f.pool.getFreeCount()==32);
+    auto reused=f.packet(); CHECK(reused->forwarding_state==0); f.pool.free(reused);
+}
+
+TEST(dispatch_receive_provenance,"UNIT-PFILTER-018","Receive pipeline marks forwarded queue entries while local allocation resets provenance") {
+    Fixture f; f.begin(); f.dispatcher.action=ACTION_RETRANSMIT_DELAYED(0,1000);
+    f.radio.incoming.push_back({uint8_t((PAYLOAD_TYPE_TXT_MSG<<2)|ROUTE_TYPE_FLOOD),0,0xaa});
+    f.dispatcher.loop(); CHECK(f.pool.getOutboundTotal()==1);
+    auto queued=f.pool.getOutboundByIdx(0); CHECK(queued && (queued->forwarding_state&1));
+    mesh::Packet heard=*queued; uint32_t airtime;
+    CHECK(f.dispatcher.cancelPendingFlood(heard,false,airtime)==1 && airtime==100);
+    CHECK(f.pool.getFreeCount()==32 && f.pool.getOutboundTotal()==0);
+    auto local=f.packet(); CHECK(local->forwarding_state==0); f.pool.free(local);
 }

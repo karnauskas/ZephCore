@@ -307,6 +307,10 @@ protected:
   }
 
 public:
+  // ZEPHCORE: cancel only queued forwarded floods; active TX remains owned by the radio.
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+  unsigned cancelPendingFlood(const Packet &received, bool dryrun, uint32_t &airtime);
+#endif
   void begin();
   void loop();
 

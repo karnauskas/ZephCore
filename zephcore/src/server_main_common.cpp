@@ -548,6 +548,7 @@ static void apply_radio_prefs(mesh::LoRaRadio &radio, NodePrefs *prefs, CommonCL
 #endif
 
 /* Server event loop */
+#ifdef ZEPHCORE_LORA
 static void server_event_loop(void)
 {
 #ifdef ZEPHCORE_LORA
@@ -663,6 +664,7 @@ static void server_event_loop(void)
 		arm_maintenance_wake();
 	}
 }
+#endif
 
 int server_main(const ServerRole &role)
 {

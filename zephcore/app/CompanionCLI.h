@@ -116,7 +116,13 @@ public:
 		_store.saveMainIdentity(new_id);
 	}
 
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+	PacketFilter *getPacketFilter() override { return &_mesh.packet_filter; }
+#endif
 	void clearStats() override {
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+		_mesh.packet_filter.resetStats();
+#endif
 		_radio.resetStats();
 		_radio.resetDutyCycleTimeoutRestarts();
 		_mesh.resetStats();

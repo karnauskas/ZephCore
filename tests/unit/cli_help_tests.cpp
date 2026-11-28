@@ -18,6 +18,18 @@ TEST(cli_help_roles, "UNIT-CLIHELP-001", "Help selects role commands features an
 	Context companion{Companion, 0, true}, repeater{Repeater, 0, true};
 	Context room{Room, 0, true}, observer{Observer, 0, true};
 	for (auto c : {companion, repeater, room, observer}) {
+		CHECK(!contains(c, "filter -"));
+		CHECK(!contains(c, "filter 1byte"));
+		CHECK(!contains(c, "filter data"));
+		CHECK(!contains(c, "filter public"));
+		c.features = Filtering;
+		bool forwarder = c.role == Companion || c.role == Repeater;
+		CHECK(contains(c, "filter 1byte") == forwarder);
+		CHECK(contains(c, "filter data") == forwarder);
+		CHECK(contains(c, "filter public") == forwarder);
+		CHECK(contains(c, "filter status") == forwarder);
+	}
+	for (auto c : {companion, repeater, room, observer}) {
 		CHECK(contains(c, "help / ?"));
 		CHECK(contains(c, "get|set name"));
 		CHECK(contains(c, "radio.rxps"));
@@ -65,7 +77,7 @@ TEST(cli_help_pages, "UNIT-CLIHELP-002", "Help pagination covers every selected 
 	using namespace CliHelp;
 	for (uint8_t role : {Companion, Repeater, Room, Observer}) {
 		for (size_t capacity : {size_t(140), size_t(253), size_t(256)}) {
-			Context c{role, Wifi | Uplink | AutoShutdown | Memory | PowerDiag | WakeStats, true};
+			Context c{role, Wifi | Uplink | AutoShutdown | Memory | PowerDiag | WakeStats | Filtering, true};
 			size_t index = 0;
 			char request[32] = "help", storage[258];
 			for (unsigned page = 0; ; ++page) {
