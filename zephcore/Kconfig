@@ -106,6 +106,29 @@ config POWEROFF
 	depends on HAS_POWEROFF
 	default y
 
+# Hardware stack guard wherever the architecture has one (not Xtensa, which
+# uses STACK_SENTINEL from esp32_common.conf).
+config HW_STACK_PROTECTION
+	default y if ARCH_HAS_STACK_PROTECTION
+
+# Bond storage path on platforms that keep settings in a file (ESP32 and nRF52
+# use NVS instead and turn SETTINGS_FILE off).
+config SETTINGS_FILE_PATH
+	depends on SETTINGS_FILE
+	default "/lfs/settings"
+
+config ZEPHCORE_BLE_MODEL
+	string "BLE Device Information model number"
+	default "ZephCore"
+	help
+	  Model number the BLE companion reports in the Device Information
+	  Service. Set per board in board.conf; ignored by roles without
+	  Bluetooth, so it needs no Bluetooth dependency.
+
+config BT_DIS_MODEL_NUMBER_STR
+	depends on BT_DIS_MODEL_NUMBER
+	default ZEPHCORE_BLE_MODEL
+
 source "$(ZEPHYR_BASE)/Kconfig.zephyr"
 
 # DT-driven PSRAM auto-enable for ESP32 boards (see Kconfig.psram).
@@ -443,25 +466,6 @@ endmenu # Device Role
 
 if ZEPHCORE_ROLE_COMPANION
 
-config ZEPHCORE_MAX_CONTACTS
-	int "Maximum number of contacts"
-	default 350
-	help
-	  Maximum number of contacts that can be stored.
-
-config ZEPHCORE_MAX_CHANNELS
-	int "Maximum number of channels"
-	default 40
-	help
-	  Maximum number of group channels that can be stored.
-
-config ZEPHCORE_OFFLINE_QUEUE_SIZE
-	int "Offline message queue size"
-	default 256
-	help
-	  Size of the offline message queue for incoming messages.
-	  Arduino MeshCore uses 256 for both T1000-E and Wio Tracker.
-
 config ZEPHCORE_ACK_TABLE_SIZE
 	int "ACK tracking table size"
 	default 16
@@ -494,17 +498,6 @@ config ZEPHCORE_BLE_PASSKEY
 	range 0 999999
 	help
 	  Fixed 6-digit passkey for BLE MITM pairing.
-
-config ZEPHCORE_BLE_QUEUE_SIZE
-	int "BLE TX/RX message queue depth"
-	default 24
-	range 4 64
-	help
-	  Number of frames that can be queued for BLE TX/RX.
-	  Larger = better buffering for bursty traffic, more RAM.
-	  24 absorbs the app's bursty CMD_GET_CHANNEL pipelining during
-	  channel sync (it fires up to MAX_CHANNELS requests back-to-back);
-	  at 12 the recv queue overran and dropped requests, stalling sync.
 
 config ZEPHCORE_BLE_CONN_MIN_INTERVAL
 	int "BLE minimum connection interval (units: 1.25ms)"
@@ -616,6 +609,40 @@ config ZEPHCORE_COMPANION_WIFI
 endmenu # Companion TCP Transport
 
 endif # ZEPHCORE_ROLE_COMPANION
+
+# Companion table sizes. Boards set them in board.conf for every role and only
+# the companion reads them, so they carry no role dependency.
+
+config ZEPHCORE_MAX_CONTACTS
+	int "Maximum number of contacts"
+	default 350
+	help
+	  Maximum number of contacts that can be stored.
+
+config ZEPHCORE_MAX_CHANNELS
+	int "Maximum number of channels"
+	default 40
+	help
+	  Maximum number of group channels that can be stored.
+
+config ZEPHCORE_OFFLINE_QUEUE_SIZE
+	int "Offline message queue size"
+	default 256
+	help
+	  Size of the offline message queue for incoming messages.
+	  Arduino MeshCore uses 256 for both T1000-E and Wio Tracker.
+
+config ZEPHCORE_BLE_QUEUE_SIZE
+	int "BLE TX/RX message queue depth"
+	default 24
+	range 4 64
+	help
+	  Number of frames that can be queued for BLE TX/RX.
+	  Larger = better buffering for bursty traffic, more RAM.
+	  24 absorbs the app's bursty CMD_GET_CHANNEL pipelining during
+	  channel sync (it fires up to MAX_CHANNELS requests back-to-back);
+	  at 12 the recv queue overran and dropped requests, stalling sync.
+
 
 config ZEPHCORE_HOUSEKEEPING_INTERVAL_MS
 	int "Companion housekeeping interval (ms)"

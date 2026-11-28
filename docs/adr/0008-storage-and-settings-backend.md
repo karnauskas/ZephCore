@@ -11,7 +11,8 @@ Status: accepted (recorded 2026-09-25)
   one implementation: `adapters/datastore/ZephyrFsUtil.c`); `contacts3` only on `/ext` (two copies do not fit a
   128 KB `/lfs`); repeater `/lfs/repeater/` identity and prefs use the same pattern. BLE bonds are handled by the
   Zephyr settings subsystem, not `ZephyrDataStore`, and the backend is **platform-dependent**:
-  `zephcore_common.conf` defaults to the file backend at `/lfs/settings`, but `nrf52_common.conf` and
+  `zephcore_common.conf` defaults to the file backend at `/lfs/settings` (the path is a `zephcore/Kconfig`
+  default), but `nrf52_common.conf` and
   `esp32_common.conf` both override it to `CONFIG_SETTINGS_NVS=y` (`SETTINGS_FILE=n`), putting bonds in a
   dedicated `storage_partition` NVS region isolated from the `/lfs` LittleFS volume, so a busy bond store cannot
   corrupt user data. The file backend therefore only applies to platforms that do not override it. This moved in

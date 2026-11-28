@@ -678,8 +678,8 @@ void LoRaRadio::startReceive()
 			_dc_last_rx_us = timing.rx_us;
 			_dc_last_sleep_us = timing.sleep_us;
 			ret = lora_recv_duty_cycle_async(_dev,
-				K_TICKS(k_us_to_ticks_floor64(timing.rx_us)),
-				K_TICKS(k_us_to_ticks_floor64(timing.sleep_us)),
+				K_TICKS((k_ticks_t)k_us_to_ticks_floor64(timing.rx_us)),
+				K_TICKS((k_ticks_t)k_us_to_ticks_floor64(timing.sleep_us)),
 				rxCallbackStatic, this);
 			if (!ret) {
 				_rxps_armed = true;
