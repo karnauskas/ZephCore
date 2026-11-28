@@ -1537,11 +1537,23 @@ Wolf3D-style raycaster on OLED: textured walls, 2 enemy types, shooting, HUD. By
 
 ```
 prj.conf (base: console; production defaults — LOG=n, ASSERT=n)
-  → boards/common/zephcore_common.conf (ALL boards: BLE, crypto, FS, LoRa, sensors)
+  → boards/common/zephcore_common.conf (ALL boards: crypto, FS, LoRa, sensors)
     → boards/common/<platform>_common.conf (nrf52/esp32/nrf54l/mg24 specifics)
-      → boards/<mcu>/<board>/board.conf (board-specific pins, features)
-        → [optional] repeater.conf, debug.conf (user extras, LAST = highest priority)
+      → [BLE companion only] ble.conf → <platform>_ble.conf (→ esp32c3s3_ble.conf)
+        → boards/<mcu>/<board>/board.conf (board-specific pins, features)
+          → [optional] repeater.conf, debug.conf (user extras, LAST = highest priority)
 ```
+
+Bluetooth fragments load only for the companion role on a platform with a BLE
+controller (`_platform_ble_conf_of_*` in `CMakeLists.txt`; none for STM32WL or
+native Linux), so roles with `CONFIG_BT=n` carry no Bluetooth assignments and
+configure without Kconfig warnings. Settings a board makes for every role but
+only one role reads are plain ZephCore symbols without a role or Bluetooth
+dependency: `CONFIG_ZEPHCORE_BLE_MODEL` feeds `BT_DIS_MODEL_NUMBER_STR`, and the
+companion table sizes (`MAX_CONTACTS`, `MAX_CHANNELS`, `OFFLINE_QUEUE_SIZE`,
+`BLE_QUEUE_SIZE`) sit outside the companion block. `HW_STACK_PROTECTION`
+defaults on where `ARCH_HAS_STACK_PROTECTION`, and `SETTINGS_FILE_PATH`
+defaults to `/lfs/settings` where the file backend is used (`zephcore/Kconfig`).
 
 ### 9.1.1 Build revision
 

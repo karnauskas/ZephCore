@@ -13,6 +13,9 @@ sets its own default. Devices that already saved a TX power keep it;
 `set tx default` now selects 10 dBm.
 
 Repeater uplink USB help now lists MQTT presets and collector settings.
+Repeater, observer, room-server and KISS-modem builds no longer print Kconfig
+warnings about Bluetooth settings; Bluetooth settings now load only for BLE
+companions. Board ports set the BLE model name with `CONFIG_ZEPHCORE_BLE_MODEL`.
 Observers and repeater uplinks now include their name in the MQTT offline
 message. CoreScope no longer replaces the node's name with its public key after
 a disconnect.

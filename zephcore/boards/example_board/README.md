@@ -100,7 +100,7 @@ Required on every board:
 | Symbol | Meaning |
 |---|---|
 | `CONFIG_ZEPHCORE_BOARD_NAME` | Name shown in the app and by the `board` command; 39 characters at most |
-| `CONFIG_BT_DIS_MODEL_NUMBER_STR` | BLE Device Information model string |
+| `CONFIG_ZEPHCORE_BLE_MODEL` | BLE Device Information model string (BLE companion builds) |
 | `CONFIG_ZEPHCORE_SD_FWID` | nRF52 only: `0x00B6` (s140 v6) or `0x0123` (s140 v7), matching the partition include |
 
 Set only when the hardware calls for it (details and the values used in the tree are in the template):

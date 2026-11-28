@@ -157,11 +157,26 @@ endif()
 if(BOARD MATCHES "/esp32s3/" OR BOARD MATCHES "esp32c3")
     zephcore_add_conf(${_zc}/esp32c3s3_common.conf)
 endif()
-# The BLE DIS firmware revision is Kconfig, so it is generated from the one
-# version string above rather than kept by hand in a second place.
-set(_version_conf "${CMAKE_BINARY_DIR}/zephcore_version.conf")
-file(WRITE "${_version_conf}" "CONFIG_BT_DIS_FW_REV_STR=\"${ZEPHCORE_FIRMWARE_VERSION}\"\n")
-list(APPEND ZEPHCORE_CONFS "${_version_conf}")
+# Bluetooth settings load only for the BLE companion on a platform with a BLE
+# controller. Other roles set CONFIG_BT=n, and Kconfig warns about every
+# Bluetooth assignment it then has to discard. STM32WL and native Linux have no
+# BLE controller, so they have no entry.
+set(_platform_ble_conf_of_nrf52  ${_zc}/nrf52_ble.conf)
+set(_platform_ble_conf_of_nrf54l ${_zc}/nrf54l_ble.conf)
+set(_platform_ble_conf_of_esp32  ${_zc}/esp32_ble.conf)
+set(_platform_ble_conf_of_mg24   ${_zc}/mg24_ble.conf)
+if(ZEPHCORE_BUILD_ROLE STREQUAL "companion" AND DEFINED _platform_ble_conf_of_${ZEPHCORE_PLATFORM})
+    zephcore_add_conf(${_zc}/ble.conf)
+    zephcore_add_conf(${_platform_ble_conf_of_${ZEPHCORE_PLATFORM}})
+    if(BOARD MATCHES "/esp32s3/" OR BOARD MATCHES "esp32c3")
+        zephcore_add_conf(${_zc}/esp32c3s3_ble.conf)
+    endif()
+    # The BLE DIS firmware revision is Kconfig, so it is generated from the one
+    # version string above rather than kept by hand in a second place.
+    set(_version_conf "${CMAKE_BINARY_DIR}/zephcore_version.conf")
+    file(WRITE "${_version_conf}" "CONFIG_BT_DIS_FW_REV_STR=\"${ZEPHCORE_FIRMWARE_VERSION}\"\n")
+    list(APPEND ZEPHCORE_CONFS "${_version_conf}")
+endif()
 zephcore_board_file(ZEPHCORE_BOARD_CONF board.conf)
 if(ZEPHCORE_BOARD_CONF)
     zephcore_add_conf("${ZEPHCORE_BOARD_CONF}")

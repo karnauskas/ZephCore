@@ -66,6 +66,7 @@ struct device { int arms = 0, continuous = 0, cancels = 0, error = 0; bool packe
 int atomic_get(const int *p) { return *p; }
 void atomic_set(int *p, int v) { *p = v; }
 int k_cycle_get_32() { return 1; }
+typedef int k_ticks_t;
 int k_us_to_ticks_floor64(unsigned us) { return us / 100; }
 #define K_TICKS(t) (t)
 #define CONFIG_ZEPHCORE_LORA_DC_MARGIN_PCT 10

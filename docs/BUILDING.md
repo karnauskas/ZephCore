@@ -123,9 +123,14 @@ later layer overrides an earlier one:
 
 ```
 prj.conf → boards/common/zephcore_common.conf → boards/common/<platform>_common.conf
-  → boards/common/esp32c3s3_common.conf (S3/C3 only) → boards/<platform>/<board>/board.conf
-  → your EXTRA_CONF_FILE
+  → boards/common/esp32c3s3_common.conf (S3/C3 only)
+  → [BLE companion only] ble.conf → <platform>_ble.conf → esp32c3s3_ble.conf (S3/C3 only)
+  → boards/<platform>/<board>/board.conf → your EXTRA_CONF_FILE
 ```
+
+Bluetooth settings live only in the `*ble.conf` fragments, which load for the companion role on platforms
+with a BLE controller. A board sets its BLE model string with `CONFIG_ZEPHCORE_BLE_MODEL`, which other roles
+ignore.
 
 Devicetree follows the same rule: `board.overlay` first, overlays paired with a conf fragment after it,
 `partitions.overlay` last ([ADR 0003](adr/0003-devicetree-overlay-precedence.md)). Most hardware features
