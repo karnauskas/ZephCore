@@ -1386,7 +1386,7 @@ driver. Persisted in `prefs.json` as `zc.leds_brightness`; it is not part of the
   hex Ed25519 signatures. Token lifetime follows the preset; migrated custom connections retain
   one hour. An SNTP epoch/uptime anchor supplies signing time without reading mesh state.
   Presets with CA roots verify the peer and validity dates against the forward-only SNTP clock;
-  custom TLS preserves the earlier unverified behavior. Retained status and LWT include `origin_id`.
+  custom TLS preserves the earlier unverified behavior. Retained status and LWT include `origin_id`; the LWT also carries the node name as `origin`, because collectors such as CoreScope store an absent `origin` as an empty observer name.
   Legacy host/port/TLS commands select the primary custom WebSocket slot. Credentials are now
   persisted in `prefs.json`; the frozen `obs_creds` prefix is read only for migration.
   The observer screen shows whether any MQTT session is up.

@@ -13,6 +13,9 @@ sets its own default. Devices that already saved a TX power keep it;
 `set tx default` now selects 10 dBm.
 
 Repeater uplink USB help now lists MQTT presets and collector settings.
+Observers and repeater uplinks now include their name in the MQTT offline
+message. CoreScope no longer replaces the node's name with its public key after
+a disconnect.
 `set uplink.enable on` now survives the reboot it asks for; before, it was
 never saved and the uplink came back disabled. Repeater uplinks also answer
 `get wifi.status`.

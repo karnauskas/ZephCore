@@ -37,7 +37,7 @@ struct broker {
 	struct MqttEndpoint endpoint;
 	char iata[8], pending_iata[8];
 	char status_topic[PUB_TOPIC_MAX], packets_topic[PUB_TOPIC_MAX];
-	char username[68], token[640], offline[128], client_id[72];
+	char username[68], token[640], offline[160], client_id[72];
 	int sec_tag;
 	struct k_msgq queue;
 	struct k_event events;
@@ -60,7 +60,7 @@ K_THREAD_STACK_ARRAY_DEFINE(s_stacks, BROKERS, 12288);
 static K_MUTEX_DEFINE(s_config_lock);
 static __noinit struct pub_msg s_stage;
 static const struct ObserverCreds *s_creds;
-static char s_device[65], s_status_topic[PUB_TOPIC_MAX], s_packets_topic[PUB_TOPIC_MAX];
+static char s_device[65], s_origin[32], s_status_topic[PUB_TOPIC_MAX], s_packets_topic[PUB_TOPIC_MAX];
 static void (*s_connect_cb)(void);
 static atomic_t s_connected;
 static atomic_t s_packets_queued, s_packets_sent, s_packets_dropped, s_packets_failed, s_publish_error;
@@ -178,7 +178,8 @@ static bool setup_client(struct broker *b)
 		snprintf(b->packets_topic, sizeof(b->packets_topic), "%s", s_packets_topic);
 	} else if (!mqtt_topic(&b->slot, e, b->iata, s_device, "status", b->status_topic, sizeof(b->status_topic)) ||
 		   !mqtt_topic(&b->slot, e, b->iata, s_device, "packets", b->packets_topic, sizeof(b->packets_topic))) return false;
-	snprintf(b->offline, sizeof(b->offline), "{\"status\":\"offline\",\"origin_id\":\"%s\"}", s_device);
+	snprintf(b->offline, sizeof(b->offline), "{\"status\":\"offline\",\"origin\":\"%s\",\"origin_id\":\"%s\"}",
+		s_origin, s_device);
 	b->lwt_topic = (struct mqtt_topic){ { (const uint8_t *)b->status_topic, strlen(b->status_topic) }, MQTT_QOS_0_AT_MOST_ONCE };
 	b->lwt_msg = (struct mqtt_utf8){ (const uint8_t *)b->offline, strlen(b->offline) };
 	b->client.will_topic = &b->lwt_topic;
@@ -338,12 +339,12 @@ static void snapshot(struct broker *b)
 	memcpy(b->pending_iata, s_creds->mqtt_iata, sizeof(b->pending_iata));
 }
 
-void mqtt_publisher_start(const struct ObserverCreds *creds, const char *client_id,
+void mqtt_publisher_start(const struct ObserverCreds *creds, const char *origin,
 	const char *status_topic, const char *packets_topic)
 {
 	s_creds = creds;
 	memset(&s_stage, 0, sizeof(s_stage));
-	ARG_UNUSED(client_id);
+	snprintf(s_origin, sizeof(s_origin), "%s", origin);
 	snprintf(s_status_topic, sizeof(s_status_topic), "%s", status_topic);
 	snprintf(s_packets_topic, sizeof(s_packets_topic), "%s", packets_topic);
 	mqtt_auth_public_key(s_device);
