@@ -972,9 +972,12 @@ Autonomous operation features:
 - **Temporary radio params**: `tempradio` command applies freq/bw/sf/cr via `LoRaRadio::setRadioOverride()` (does not mutate `_prefs`); auto-revert timer calls `clearRadioOverride()` to fall back to saved prefs
 - **WiFi+MQTT uplink** (ESP32, `CONFIG_ZEPHCORE_REPEATER_UPLINK`): `RepeaterUplink.cpp` reports packets observer-style while still repeating; configured via `set wifi.ssid`, `set wifi.psk` and `set uplink.enable`, plus the shared `mqttN.*` commands and `get mqtt.presets` over USB. Startup checks the configured collector slots as well as legacy broker settings The enable flag is bit 0 of `ObserverCreds.uplink_flags` (the frozen legacy prefix byte at offset 395), saved as `zc.uplink.flags` in `prefs.json`; a file without the key keeps the value migrated from legacy `obs_creds`.
 
-Forwarding filters (`helpers/ForwardFilter.*`) are shared with companion off-grid
-forwarding and run in each role's `allowPacketForward` hook when
-`CONFIG_ZEPHCORE_PACKET_FILTER` is enabled. The same build flag controls all
+Forwarding filters are one engine, `helpers/PacketFilter.*`, shared with companion
+off-grid forwarding and called once at the end of each role's `allowPacketForward`
+hook when `CONFIG_ZEPHCORE_PACKET_FILTER` is enabled. It evaluates the SaveMeshcore
+switches (every route, no ACL exemption), then the flood rules, through one drop
+path and one command handler. `zc.packet_filter.on` is the master switch (default
+on) and `dryrun` covers every rule ([ADR 0024](adr/0024-unified-forwarding-filter.md)). The same build flag controls all
 forwarding filters, their CLI dispatch and help entries. Disabled builds retain
 the three JSON switch values without applying them. `1byte` (default off)
 blocks one-byte-hash floods after at least one hop; `data` (default on) blocks
@@ -994,10 +997,13 @@ exposes `filter` commands for repeater and companion, using their existing remot
 authorization. Changed settings save immediately and roll back on save failure.
 No packet-path heap allocation is added. See [ADR 0020](adr/0020-forwarding-filters.md).
 
-Advanced opt-in forwarding policy lives in `helpers/PacketFilter.*`, shared by
-repeater and opt-in off-grid companion. `CONFIG_ZEPHCORE_PACKET_FILTER` defaults
-on for repeaters and off for companions; `boards/common/packet_filter.conf` opts a
-companion in. Existing switches run first; runtime advanced enforcement starts disabled. Its fixed tables normally hold 32 source/flow/reply identities and 64 full
+The flood rules live in the same `helpers/PacketFilter.*`, shared by repeater and
+opt-in off-grid companion. `CONFIG_ZEPHCORE_PACKET_FILTER` defaults on for
+repeaters and off for companions; `boards/common/packet_filter.conf` opts a
+companion in. Each flood rule defaults to no effect (hop ceiling 0 = off, rate and
+reply limits 0, no content rules), so the default master-on state enforces only
+the switches. A file without `on` is migrated once from the old advanced-only
+`enabled` key: disabled rules are reset to the no-effect defaults, enabled ones are kept. Its fixed tables normally hold 32 source/flow/reply identities and 64 full
 advert origins (16/16 when chosen SRAM is at most 64 KiB), plus bounded channel, path and sender/text rules. REQ limits use
 observable destination/source pairs rather than a type-wide allowance. Unknown
 sources or a full active table pass rate/flow checks instead of sharing a global
@@ -1009,7 +1015,8 @@ repeater requests are limited separately by requester/class (M8), with authentic
 admin-login, CLI and required-ACK exemptions; status/telemetry polling remains limited. Direct forwarding bypasses the new forwarding
 policy, but does not bypass the repeater's local reply budget. Settings persist
 under `zc.packet_filter`; runtime windows, scores, caches and saturating statistics
-remain in RAM. The legacy codecs and three legacy switch defaults are unchanged.
+remain in RAM, with per-reason counters for the three switches. The binary codecs
+and the three switch defaults are unchanged.
 
 Duplicate-heard cancellation (M10) is opt-in and runs after normal core duplicate
 handling. `Dispatcher::cancelPendingFlood` removes only queued forwarded floods

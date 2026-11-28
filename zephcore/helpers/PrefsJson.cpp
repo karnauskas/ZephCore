@@ -85,7 +85,10 @@ public: explicit PacketFilterPrefixJson(PacketFilterPrefix &p):_p(p) {}
 class PacketFilterJson : public ConfigSerializer {
 	PacketFilterPrefs &_p;
 	void structure() override {
-		def("enabled",_p.enabled); def("dryrun",_p.dryrun); def("hash",_p.hash_bytes);
+		// "on" is the master switch; "enabled" is the old advanced-only switch, read for migration.
+		def("on",_p.enabled);
+		if (_context && _context->op()==READ) def("enabled",_p.migrate_enabled);
+		def("dryrun",_p.dryrun); def("hash",_p.hash_bytes);
 		def("malformed",_p.malformed); def("flow",_p.flow); def("cancel",_p.cancel_duplicates);
 		def("advert_hours",_p.advert_hours); def("age_minutes",_p.age_minutes);
 		def("reply_limit",_p.reply_limit); def("reply_seconds",_p.reply_seconds);
@@ -436,9 +439,15 @@ bool companionPrefsFromJson(NodePrefs &p, Stream &in)
 	 * from before it existed is recognised (NodePrefs.h). */
 	t.auto_shutdown_set = 0;
 	t.powersaving_set = 0;
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+	t.packet_filter.enabled = 0xFF; t.packet_filter.migrate_enabled = 0;
+#endif
 	if (!j.load(in)) {
 		return false;
 	}
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+	if (t.packet_filter.enabled == 0xFF) packetFilterMigrate(t.packet_filter);
+#endif
 	auto_shutdown_upgrade(&t);
 	powersaving_upgrade(&t);
 	saneRadio(t);
@@ -463,10 +472,16 @@ bool serverPrefsFromJson(NodePrefs &p, Stream &in)
 	 * regardless of gps.en, and keeps doing so (NodePrefs.h). */
 	t.gps_enabled_set = 0;
 	t.powersaving_set = 0;
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+	t.packet_filter.enabled = 0xFF; t.packet_filter.migrate_enabled = 0;
+#endif
 	if (!j.load(in)) {
 		delete uplink;
 		return false;
 	}
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
+	if (t.packet_filter.enabled == 0xFF) packetFilterMigrate(t.packet_filter);
+#endif
 	if (!t.gps_enabled_set) {
 		t.gps_enabled = 1;
 		t.gps_enabled_set = 1;

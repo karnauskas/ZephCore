@@ -573,10 +573,6 @@ void RepeaterMesh::sendFloodReply(mesh::Packet* packet, unsigned long delay_mill
 
 bool RepeaterMesh::allowPacketForward(const mesh::Packet *packet) {
   if (_prefs.disable_fwd) return false;
-  // ZEPHCORE: forwarding-only filters, shared with off-grid companions.
-#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
-  if (!allowFilteredForward(packet, _prefs.forward_filters)) return false;
-#endif
   if (packet->isRouteFlood()
       && mesh::isFloodHopLimitExceeded(packet, _prefs.flood_max, _prefs.flood_max_unscoped, _prefs.flood_max_advert, _prefs.repeat_all)) {
     return false;
@@ -599,17 +595,20 @@ bool RepeaterMesh::allowPacketForward(const mesh::Packet *packet) {
       return false;
     }
   }
+  // ZEPHCORE: forwarding filters, shared with off-grid companions.
 #if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
-  if (!_prefs.packet_filter.enabled || !packet->isRouteFlood()) return true;
+  if (!_prefs.packet_filter.enabled) return true;
   bool priority = false;
   uint8_t type = packet->getPayloadType();
-  if ((type == PAYLOAD_TYPE_REQ || type == PAYLOAD_TYPE_RESPONSE || type == PAYLOAD_TYPE_TXT_MSG || type == PAYLOAD_TYPE_PATH) &&
+  if (!packet->isRouteFlood()) {
+    priority = false;  // the exemption covers flood rules only
+  } else if ((type == PAYLOAD_TYPE_REQ || type == PAYLOAD_TYPE_RESPONSE || type == PAYLOAD_TYPE_TXT_MSG || type == PAYLOAD_TYPE_PATH) &&
       packet->payload_len >= 2 + CIPHER_MAC_SIZE + CIPHER_BLOCK_SIZE) {
     priority = acl.getClient(packet->payload,1) || acl.getClient(packet->payload+1,1);
   } else if (type == PAYLOAD_TYPE_ANON_REQ && packet->payload_len >= 33) {
     priority = acl.getClient(packet->payload,1) || acl.getClient(packet->payload+1,PUB_KEY_SIZE);
   }
-  return _packet_filter.allow(*packet,_prefs.packet_filter,_ms->getMillis(),getRTCClock()->getCurrentTime(),
+  return _packet_filter.allow(*packet,_prefs.forward_filters,_prefs.packet_filter,_ms->getMillis(),getRTCClock()->getCurrentTime(),
     _radio->getEstAirtimeFor(packet->getRawLength()),priority,getRNG()->nextInt(0,UINT32_MAX));
 #else
   return true;

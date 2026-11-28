@@ -124,9 +124,8 @@ bool CompanionMesh::allowPacketForward(const mesh::Packet *packet)
 {
 	if (!mesh::offgridActive(prefs)) return false;
 #if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
-	if (!allowFilteredForward(packet,prefs.forward_filters)) return false;
-	if (prefs.packet_filter.enabled && packet->isRouteFlood())
-		return packet_filter.allow(*packet,prefs.packet_filter,_ms->getMillis(),getRTCClock()->getCurrentTime(),
+	if (prefs.packet_filter.enabled)
+		return packet_filter.allow(*packet,prefs.forward_filters,prefs.packet_filter,_ms->getMillis(),getRTCClock()->getCurrentTime(),
 			_radio->getEstAirtimeFor(packet->getRawLength()),false,getRNG()->nextInt(0,UINT32_MAX));
 #endif
 	return true;

@@ -970,7 +970,7 @@ do not expose these commands.
 
 | Command | Default | Behavior |
 | --- | --- | --- |
-| `filter` | | Reports `> 1byte off, data on, public off` with current values |
+| `filter`, `filter status` | | One summary: master and dry-run, the three switches, every rule that is set, and drop totals, e.g. `> Filter: on, 1byte off, data on, public off, rules: none` |
 | `filter 1byte [on\|off]` | off | Blocks one-byte path-hash floods after at least one hop; allows zero-hop floods, larger path hashes and direct traffic |
 | `filter data [on\|off]` | on | Blocks forwarding `GRP_DATA` (`0x06`), reserved types `0x0C`–`0x0E`, and `RAW_CUSTOM` (`0x0F`) |
 | `filter public [on\|off]` | off | Blocks Public-channel `GRP_TXT` and `GRP_DATA` after hash and MAC verification |
@@ -980,6 +980,11 @@ Changes reply `OK - filter data off`, apply immediately, and save in `prefs.json
 Values are case-insensitive. A failed save restores the previous setting and
 replies `Error - could not save filter settings`. Existing saved choices,
 including `data off`, survive upgrades. Missing values use the defaults above.
+
+These three switches are part of the single forwarding filter described next:
+`filter off` stops them too, `filter dryrun on` makes them count instead of drop,
+`filter reset` restores their defaults, and `filter stats 1byte|data|public`
+reports their drops ([ADR 0024](adr/0024-unified-forwarding-filter.md)).
 
 Public-channel filtering checks hash `0x11` and the published channel key's
 two-byte MAC without decrypting the message. A matching hash alone is not blocked;
@@ -994,18 +999,30 @@ settings are outside this integration.
 
 Repeater builds enable `CONFIG_ZEPHCORE_PACKET_FILTER` by default. Off-grid companions
 can opt in with `boards/common/packet_filter.conf`; default companion images omit the
-engine to preserve their RAM/flash budgets. Enabled builds add an independent policy from the
-[Dutch-MeshCore reference](https://github.com/Dutch-MeshCore/MeshCore/blob/0c5ddd761af764a07cefdebf843974dbb193f364/docs/packet_filter_reference.md).
-It starts **off**. The existing `filter 1byte|data|public` switches keep their
-settings and run before it. `filter off` disables only the additional policy;
-`filter` still shows the legacy switches, while `filter status` shows the new policy.
+engine to preserve their RAM/flash budgets. Enabled builds add flood rules from the
+[Dutch-MeshCore reference](https://github.com/Dutch-MeshCore/MeshCore/blob/0c5ddd761af764a07cefdebf843974dbb193f364/docs/packet_filter_reference.md)
+to the same filter as the `1byte|data|public` switches. One master switch,
+`filter on|off` (default **on**), and one dry-run setting cover every rule. Each
+flood rule defaults to no effect, so a node forwards exactly as before until a
+rule is set. `filter` and `filter status` print the same summary:
+
+```text
+> Filter: on (dry-run), 1byte off, data on, public off, rules: hops:2 rate:1 hash:2 channel:1 advert:24h, drops: data:3 rate:1
+```
+
+`rules:` lists only rules that differ from their no-effect default: counts of
+types with a hop ceiling (`hops`) or rate limit (`rate`) and of `channel`,
+`watch`, `path`, `sender` and `text` entries, plus `hash`, `advert`, `age`,
+`malformed`, `flow`, `reply` and `cancel` when set; `none` otherwise. Query a rule
+(`filter rate`, `filter channel list`, ...) for its values. A long summary is
+clipped with `..` to fit the reply.
 Rooms and observers do not forward and do not expose these commands.
 
 Begin with dry-run, then inspect actual decisions before enforcement:
 
 ```text
 filter dryrun on
-filter on
+filter rate 0 5 60
 filter status
 filter stats rate
 filter stats air
@@ -1013,9 +1030,9 @@ filter dryrun off
 ```
 
 Changed preferences save immediately in `prefs.json`; a failed save restores the
-previous settings. Dry-run persists across reboot. `filter reset` resets only the
-advanced preferences and runtime caches, leaving the legacy switches and aggregate
-counters alone. `clear stats` clears counters, retaining active rate/score state;
+previous settings. Dry-run persists across reboot. `filter reset` restores every
+filter setting (master on, dry-run off, `1byte off, data on, public off`, flood
+rules off) and clears runtime caches, leaving aggregate counters alone. `clear stats` clears counters, retaining active rate/score state;
 reboot clears runtime state. Replies clipped to the transport capacity end in `..`.
 Images compiled without the engine omit its JSON block when saving preferences.
 The top-level `help` command describes these controls too.
@@ -1024,9 +1041,10 @@ The top-level `help` command describes these controls too.
 |---|---|
 | `filter capacity` | Compiled source/flow/reply and advert table sizes |
 | `filter help`, `filter types` | Subcommands or decimal packet type IDs 0–11 |
-| `filter on`, `filter off`, `filter status` | Enable/disable advanced filtering or query it |
-| `filter dryrun [on\|off]` | Evaluate decisions and projected airtime without dropping |
-| `filter hops [type [max]]` | Query all/one hop ceiling, or set it (0–64) |
+| `filter on`, `filter off` | Master switch for every rule (default on) |
+| `filter dryrun [on\|off]` | Evaluate every rule's decisions and projected airtime without dropping |
+| `filter 1byte\|data\|public [on\|off]` | SaveMeshcore switches, described above |
+| `filter hops [type [max]]` | Query all/one hop ceiling, or set it (1–64; 0 = no ceiling, the default) |
 | `filter rate [type [limit seconds [soft]]]` | Query all/one source/pair budget or set it; zero limit disables |
 | `filter hash [1\|2\|3]` | Minimum flood path hash width |
 | `filter advert [hours]` | Per-origin advert interval, 0–720 hours; 0 disables; query includes cache fill |
@@ -1043,12 +1061,13 @@ The top-level `help` command describes these controls too.
 | `filter reply [limit seconds]` | Repeater reply-triggering requests per complete requester key and class; zero limit disables |
 | `filter cancel [on\|off]` | Cancel eligible queued flood copies after hearing further propagation |
 | `filter count` | Hop/rate drops per packet type |
-| `filter stats [topic]` | Detailed counters; topics: hops, rate, channel, hash, malformed, advert, path, air, sender, text, age, flow, reply, cancel, top |
+| `filter stats [topic]` | Detailed counters; topics: hops, rate, channel, hash, malformed, advert, path, air, sender, text, age, flow, reply, cancel, 1byte, data, public, top |
 
-Default hop ceilings are 8, except GRP_TXT at 32. The incoming count must be
-below the ceiling so appending this repeater does not exceed it. A ceiling of
-zero stops that type's non-exempt flood forwards. All rate windows start at
-60 seconds; limits are 5, except TXT_MSG/GRP_TXT at 20 and ADVERT at 10. Limit,
+Hop ceilings default to 0 (no ceiling). A set ceiling requires the incoming count
+to be below it, so appending this repeater does not exceed it. The reference
+suggests 8, and 32 for GRP_TXT. Rate limits default to 0 (no limit) with
+60-second windows; the reference suggests 5, 20 for TXT_MSG/GRP_TXT and 10 for
+ADVERT. Limit,
 window and soft cutoff accept values through 65535; windows must be positive,
 and a nonzero soft cutoff must be below the hard limit. Below/at the soft
 threshold traffic passes; above it the drop probability increases to certainty
@@ -1088,8 +1107,9 @@ throttle state after successful persistence. Only authenticated readable channel
 are inspected; private channel keys are not added by these commands. A watched
 channel is readable, not blocked. Sender names and patterns are single CLI words.
 
-Malformed-content scanning defaults off and reads Public only. Independently,
-invalid GRP_TXT ciphertext framing is rejected while the advanced filter is on.
+Malformed-content scanning defaults off and reads Public only. Invalid GRP_TXT
+ciphertext framing is rejected while any rule reads group text (malformed, channel,
+age, flow, sender or text).
 Age checking defaults off and reads Public plus watched channels. Time-based
 content checks skip comparison while the local clock is earlier than 2026;
 a zero message timestamp is still invalid to the malformed scan. Rate/cache
@@ -1103,9 +1123,10 @@ interval, threshold and decay are configurable. This is an opt-in heuristic:
 a sustained legitimate bot can match it. `filter stats flow` includes cached
 flow scores. It cannot identify a source inside unreadable or non-plain group traffic.
 
-**Reply control (M8):** while advanced filtering is on, repeaters default to five
-reply-triggering REQ/ANON_REQ requests per requester/class per 60 seconds, including
-direct routes. One token can generate both a path return and response, so the
+**Reply control (M8):** off by default (`filter reply 0 60`). With a limit set,
+repeaters allow that many reply-triggering REQ/ANON_REQ requests per
+requester/class per window, including direct routes; the reference suggests 5 per
+60 seconds. One token can generate both a path return and response, so the
 packet bound is twice that request allowance. Authenticated admin logins, CLI messages and required message ACKs are exempt;
 ordinary telemetry/status RPCs are limited even for an admin. Existing discovery/login limits remain separate.
 Companion forwarding uses the shared filters without changing its app/ACK protocol.

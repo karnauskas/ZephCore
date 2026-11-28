@@ -1174,6 +1174,16 @@
       "source": "tests/unit/packet_filter_tests.cpp"
     },
     {
+      "id": "UNIT-PFILTER-021",
+      "name": "Master switch dry run reset and statistics cover the SaveMeshcore switches",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
+      "id": "UNIT-PFILTER-022",
+      "name": "Files from before the master switch keep forwarding behaviour and the new switch persists without re-migration",
+      "source": "tests/unit/packet_filter_tests.cpp"
+    },
+    {
       "id": "UNIT-CONFIGUI-001",
       "name": "Configurator ADC values round trip as numbers while diagnostics remain separate",
       "source": "tests/unit/configurator_tests.cpp"

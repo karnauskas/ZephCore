@@ -371,7 +371,7 @@ target_include_directories(app PRIVATE
 # ========== Core Sources (both roles) ==========
 target_sources(app PRIVATE helpers/CliHelp.cpp)
 if(CONFIG_ZEPHCORE_PACKET_FILTER)
-  target_sources(app PRIVATE helpers/PacketFilter.cpp helpers/ForwardFilter.cpp)
+  target_sources(app PRIVATE helpers/PacketFilter.cpp)
 endif()
 target_sources(app PRIVATE
   src/ContentionTracker.cpp
