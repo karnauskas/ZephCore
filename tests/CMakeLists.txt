@@ -66,7 +66,6 @@ add_executable(zephcore_unit
   ${PRODUCTION}/helpers/PacketFilter.cpp
   unit/forward_filter_tests.cpp
   support/mac_boundary.cpp
-  ${PRODUCTION}/helpers/ForwardFilter.cpp
   unit/sx127x_table_tests.cpp
   unit/sx127x_rssi_tests.cpp
   unit/radio_config_tests.cpp

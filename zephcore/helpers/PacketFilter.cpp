@@ -7,7 +7,8 @@
 #include <limits.h>
 
 namespace {
-const char *reason_names[]={"hops","rate","channel","hash","malformed","advert","path","sender","text","age","flow","reply","cancel"};
+const char *reason_names[]={"hops","rate","channel","hash","malformed","advert","path","sender","text","age","flow","reply","cancel","1byte","data","public"};
+const char *switch_names[]={"1byte","data","public"};
 void increment(uint32_t &value, uint32_t n = 1) { value = n > UINT32_MAX - value ? UINT32_MAX : value + n; }
 uint32_t hash(const uint8_t *p, size_t n) { uint32_t h = 2166136261u; while (n--) h = (h ^ *p++) * 16777619u; return h; }
 bool number(const char *s, unsigned maximum, unsigned &value)
@@ -76,12 +77,20 @@ bool sameTimeDistance(uint32_t ts, uint32_t epoch, uint32_t seconds)
 }
 }
 
+// The master switch defaults on; every advanced rule defaults to no effect.
 void packetFilterDefaults(PacketFilterPrefs &p)
 {
-	p = {}; p.hash_bytes = 1; p.reply_limit = 5; p.reply_seconds = 60;
+	p = {}; p.enabled = 1; p.hash_bytes = 1; p.reply_seconds = 60;
 	p.flow_threshold = 12; p.flow_interval = 20; p.flow_decay = 30;
-	for (auto &r : p.rates) r = {5,60,0,8};
-	p.rates[2].limit = 20; p.rates[4].limit = 10; p.rates[5] = {20,60,0,32};
+	for (auto &r : p.rates) r = {0,60,0,0};
+}
+void forwardFilterDefaults(ForwardFilters &f) { f = {0,1,0}; }
+void packetFilterMigrate(PacketFilterPrefs &p)
+{
+	// Advanced rules saved while disabled were never enforced; enabled ones keep their values.
+	if (p.migrate_enabled == 1) p.enabled = 1;
+	else packetFilterDefaults(p);
+	p.migrate_enabled = 0;
 }
 bool packetFilterValid(const PacketFilterPrefs &p)
 {
@@ -130,7 +139,7 @@ bool PacketFilter::limited(FlowEntry &e, const PacketFilterRate &r, uint32_t now
 bool PacketFilter::drop(Reason reason, const PacketFilterPrefs &p, uint32_t airtime)
 {
 	if (_attributed_flow) increment(_attributed_flow->drops);
-	else if (reason!=Duplicate) increment(stats.unknown);
+	else if (reason<Duplicate) increment(stats.unknown);
 	increment(stats.drops[reason]); increment(p.dryrun ? stats.projected_ms : stats.saved_ms, airtime);
 	return p.dryrun;
 }
@@ -149,20 +158,39 @@ bool PacketFilter::allowReply(const PacketFilterPrefs &p, const uint8_t *key, ui
 	return true;
 }
 
-bool PacketFilter::allow(const mesh::Packet &packet, const PacketFilterPrefs &p, uint32_t now,
-	uint32_t epoch, uint32_t airtime, bool priority, uint32_t random)
+bool PacketFilter::allow(const mesh::Packet &packet, const ForwardFilters &switches, const PacketFilterPrefs &p,
+	uint32_t now, uint32_t epoch, uint32_t airtime, bool priority, uint32_t random)
 {
 	_attributed_flow=nullptr;
-	if (!p.enabled || !packet.isRouteFlood() || (priority && packet.getPayloadType()!=PAYLOAD_TYPE_REQ)) return true;
+	if (!p.enabled) return true;
 	const unsigned type = packet.getPayloadType();
+	// SaveMeshcore switches: every route, no forwarding exemption.
+	if (switches.one_byte && packet.isRouteFlood() && packet.getPathHashSize() == 1 && packet.getPathHashCount() > 0)
+		return drop(OneByte,p,airtime);
+	if (switches.data && (type == PAYLOAD_TYPE_GRP_DATA || type >= 0x0C)) return drop(Data,p,airtime);
+	if (switches.public_channel && (type == PAYLOAD_TYPE_GRP_TXT || type == PAYLOAD_TYPE_GRP_DATA) &&
+	    packet.payload_len >= 1 + CIPHER_MAC_SIZE + CIPHER_BLOCK_SIZE && packet.payload_len <= sizeof(packet.payload) &&
+	    packet.payload[0] == 0x11) {
+		// Public's published 16-byte key, zero-padded for MeshCore's 32-byte HMAC key.
+		static const uint8_t public_key[PUB_KEY_SIZE] = {
+			0x8b, 0x33, 0x87, 0xe9, 0xc5, 0xcd, 0xea, 0x6a,
+			0xc9, 0xe5, 0xed, 0xba, 0xa1, 0x15, 0xcd, 0x72,
+		};
+		if (mesh::Utils::verifyMAC(public_key, packet.payload + 1, packet.payload_len - 1)) return drop(Public,p,airtime);
+	}
+	if (!packet.isRouteFlood() || (priority && type!=PAYLOAD_TYPE_REQ)) return true;
 	if (!mesh::Packet::isValidPathLen(packet.path_len) || packet.payload_len > sizeof(packet.payload)) return drop(Malformed,p,airtime);
 	if (type >= 12) return true;
-	if (type==PAYLOAD_TYPE_GRP_TXT && (packet.payload_len<1+CIPHER_MAC_SIZE+CIPHER_BLOCK_SIZE ||
+	bool rules = p.age_minutes || p.flow;
+	for (unsigned i=0;i<8;++i) rules |= *p.senders[i].pattern || *p.texts[i].pattern;
+	bool content = rules || p.malformed;
+	for (unsigned i=0;i<16;++i) content |= *p.channels[i] != 0;
+	if (type==PAYLOAD_TYPE_GRP_TXT && content && (packet.payload_len<1+CIPHER_MAC_SIZE+CIPHER_BLOCK_SIZE ||
 	    (packet.payload_len-1-CIPHER_MAC_SIZE)%CIPHER_BLOCK_SIZE)) return drop(Malformed,p,airtime);
 	uint8_t key[34]; uint8_t key_len = sourceKey(packet,key);
 	if (key_len) _attributed_flow=flow(key,key_len,type,now,uint32_t(p.rates[type].seconds)*1000);
 	if (!priority) {
-		if (packet.getPathHashCount() >= p.rates[type].hops) { increment(stats.types[type][0]); return drop(Hops,p,airtime); }
+		if (p.rates[type].hops && packet.getPathHashCount() >= p.rates[type].hops) { increment(stats.types[type][0]); return drop(Hops,p,airtime); }
 		if (packet.getPathHashSize() < p.hash_bytes) return drop(Hash,p,airtime);
 		for (unsigned i=0;i<8;++i) if (p.paths[i].length && p.paths[i].length <= packet.getPathHashSize()) {
 			for (unsigned n=0;n<packet.getPathHashCount();++n)
@@ -177,8 +205,6 @@ bool PacketFilter::allow(const mesh::Packet &packet, const PacketFilterPrefs &p,
 		for (unsigned i=0;i<16;++i) if (*p.channels[i] && channelMatch(packet,p.channels[i])) {
 			increment(stats.channels[i]); return drop(Channel,p,airtime);
 		}
-		bool rules = p.age_minutes || p.flow;
-		for (unsigned i=0;i<8;++i) rules |= *p.senders[i].pattern || *p.texts[i].pattern;
 		uint8_t secret[32]; bool readable = false, public_channel = false;
 		if ((rules || p.malformed) && channelMatch(packet,"Public",secret)) public_channel = readable = true;
 		if (!readable && rules) for (const auto &name : p.watch) if (*name && channelMatch(packet,name,secret)) { readable = true; break; }
@@ -249,10 +275,68 @@ bool PacketFilter::allow(const mesh::Packet &packet, const PacketFilterPrefs &p,
 	return true;
 }
 
-int PacketFilter::command(PacketFilterPrefs &p, const char *command, char *out, size_t cap, uint32_t epoch)
+int PacketFilter::switchCommand(ForwardFilters &f, const char *name, char *out, size_t cap)
+{
+	uint8_t *settings[] = { &f.one_byte, &f.data, &f.public_channel };
+	for (unsigned i = 0; i < 3; ++i) {
+		size_t len = strlen(switch_names[i]);
+		if (strncmp(name, switch_names[i], len) || (name[len] && name[len] != ' ')) continue;
+		const char *arg = name + len;
+		while (*arg == ' ') ++arg;
+		if (!*arg) { snprintf(out, cap, "> filter %s %s", switch_names[i], *settings[i] ? "on" : "off"); return 1; }
+		size_t n = strlen(arg);
+		while (n && (arg[n - 1] == ' ' || arg[n - 1] == '\t' || arg[n - 1] == '\r' || arg[n - 1] == '\n')) --n;
+		char word[4] = {};
+		if (n < sizeof(word)) for (size_t j = 0; j < n; ++j)
+			word[j] = arg[j] >= 'A' && arg[j] <= 'Z' ? arg[j] + ('a' - 'A') : arg[j];
+		bool on = !strcmp(word, "on");
+		if (!on && strcmp(word, "off")) { snprintf(out, cap, "Error, must be: on or off"); return 1; }
+		bool changed = *settings[i] != on;
+		*settings[i] = on;
+		snprintf(out, cap, "OK - filter %s %s", switch_names[i], on ? "on" : "off");
+		return changed ? 2 : 1;
+	}
+	return 0;
+}
+
+// Master, switches, every rule that differs from its no-effect default, then drop totals.
+void PacketFilter::summary(const ForwardFilters &f, const PacketFilterPrefs &p, char *out, size_t cap)
+{
+	snprintf(out,cap,"> Filter: %s%s, 1byte %s, data %s, public %s, rules:",p.enabled?"on":"off",p.dryrun?" (dry-run)":"",
+		f.one_byte?"on":"off",f.data?"on":"off",f.public_channel?"on":"off");
+	const size_t empty=strlen(out);
+	unsigned hops=0, rates=0, channels=0, watch=0, paths=0, senders=0, texts=0;
+	for (const auto &r : p.rates) { hops+=r.hops!=0; rates+=r.limit!=0; }
+	for (const auto &c : p.channels) channels+=*c!=0;
+	for (const auto &w : p.watch) watch+=*w!=0;
+	for (const auto &x : p.paths) paths+=x.length!=0;
+	for (unsigned i=0;i<8;++i) { senders+=*p.senders[i].pattern!=0; texts+=*p.texts[i].pattern!=0; }
+	if (hops) append(out,cap," hops:%u",hops);
+	if (rates) append(out,cap," rate:%u",rates);
+	if (p.hash_bytes>1) append(out,cap," hash:%u",p.hash_bytes);
+	if (channels) append(out,cap," channel:%u",channels);
+	if (watch) append(out,cap," watch:%u",watch);
+	if (paths) append(out,cap," path:%u",paths);
+	if (senders) append(out,cap," sender:%u",senders);
+	if (texts) append(out,cap," text:%u",texts);
+	if (p.advert_hours) append(out,cap," advert:%uh",p.advert_hours);
+	if (p.age_minutes) append(out,cap," age:%um",p.age_minutes);
+	if (p.malformed) append(out,cap," malformed");
+	if (p.flow) append(out,cap," flow");
+	if (p.reply_limit) append(out,cap," reply:%u/%us",p.reply_limit,p.reply_seconds);
+	if (p.cancel_duplicates) append(out,cap," cancel");
+	if (strlen(out)==empty) append(out,cap," none");
+	bool first=true;
+	for (unsigned i=0;i<Reasons;++i) if (stats.drops[i]) { append(out,cap,"%s%s:%u",first?", drops: ":" ",reason_names[i],stats.drops[i]); first=false; }
+}
+
+int PacketFilter::command(ForwardFilters &f, PacketFilterPrefs &p, const char *command, char *out, size_t cap, uint32_t epoch)
 {
 	if (strncmp(command,"filter",6) || (command[6] && command[6]!=' ')) return 0;
 	if (cap) out[0]=0;
+	const char *sub=command+6; while (*sub==' ') ++sub;
+	if (!*sub || (!strncmp(sub,"status",6) && !sub[6+strspn(sub+6," ")])) { summary(f,p,out,cap); return 1; }
+	if (int result=switchCommand(f,sub,out,cap)) return result;
 	char buffer[160];
 	if (strlen(command)>=sizeof(buffer)) { snprintf(out,cap,"> Filter: command too long"); return 1; }
 	strcpy(buffer,command);
@@ -263,20 +347,15 @@ int PacketFilter::command(PacketFilterPrefs &p, const char *command, char *out, 
 		if (n==8) { snprintf(out,cap,"> Filter: command error"); return 1; }
 		words[n++]=s; while (*s && *s!=' ') ++s; if (*s) *s++=0;
 	}
-	if (n==1 || (n==2 && !strcmp(words[1],"status"))) {
-		snprintf(out,cap,"> Filter: %s%s",p.enabled?"on":"off",p.dryrun?" (dry-run)":"");
-		for (unsigned i=0;i<Reasons;++i) if (stats.drops[i]) append(out,cap," %s:%u",reason_names[i],stats.drops[i]);
-		return 1;
-	}
 	const char *op=words[1]; unsigned a=0,b=0,c=0,d=0;
 	auto error=[&]() { snprintf(out,cap,"> Filter: command error (filter help)"); return 1; };
 	auto ok=[&]() { snprintf(out,cap,"> Filter: OK"); return 2; };
 	if (!strcmp(op,"capacity") && n==2) { snprintf(out,cap,"> flow_reply=%u advert=%u",FlowSlots,AdvertSlots); return 1; }
 	if (!strcmp(op,"help")) {
-		snprintf(out,cap,"filter on|off|reset|status|dryrun|types|count|stats|hops|rate|channel|hash|malformed|advert|path|sender|text|watch|age|flow|reply|cancel"); return 1;
+		snprintf(out,cap,"filter on|off|reset|status|dryrun|1byte|data|public|types|count|stats|hops|rate|channel|hash|malformed|advert|path|sender|text|watch|age|flow|reply|cancel"); return 1;
 	}
 	if (n==2 && (!strcmp(op,"on") || !strcmp(op,"off"))) { p.enabled=!strcmp(op,"on"); snprintf(out,cap,"> Filter: %s",p.enabled?"on":"off"); return 2; }
-	if (n==2 && !strcmp(op,"reset")) { packetFilterDefaults(p); snprintf(out,cap,"> Filter: preferences reset"); return 2; }
+	if (n==2 && !strcmp(op,"reset")) { packetFilterDefaults(p); forwardFilterDefaults(f); snprintf(out,cap,"> Filter: preferences reset"); return 2; }
 	if (!strcmp(op,"dryrun") || !strcmp(op,"malformed") || !strcmp(op,"cancel")) {
 		uint8_t &v=!strcmp(op,"dryrun")?p.dryrun:!strcmp(op,"malformed")?p.malformed:p.cancel_duplicates;
 		if (n==2) { snprintf(out,cap,"> Filter: %s %s",!strcmp(op,"dryrun")?"dry-run":op,v?"on":"off"); return 1; }
@@ -391,7 +470,7 @@ int PacketFilter::command(PacketFilterPrefs &p, const char *command, char *out, 
 	}
 	if (!strcmp(op,"count") || !strcmp(op,"stats")) {
 		if (!strcmp(op,"count")) { for (unsigned i=0;i<12;++i) if (stats.types[i][0] || stats.types[i][1]) append(out,cap,"%02u:%u,%u ",i,stats.types[i][0],stats.types[i][1]); }
-		else if (n!=3) { snprintf(out,cap,"filter stats hops|rate|channel|hash|malformed|advert|path|air|sender|text|age|flow|reply|cancel|top"); return 1; }
+		else if (n!=3) { snprintf(out,cap,"filter stats hops|rate|channel|hash|malformed|advert|path|air|sender|text|age|flow|reply|cancel|1byte|data|public|top"); return 1; }
 		else if (!strcmp(words[2],"air")) snprintf(out,cap,"> Airtime: saved=%ums projected=%ums",stats.saved_ms,stats.projected_ms);
 		else if (!strcmp(words[2],"top")) {
 			snprintf(out,cap,"> Unknown=%u full=%u",stats.unknown,stats.full);
@@ -407,7 +486,7 @@ int PacketFilter::command(PacketFilterPrefs &p, const char *command, char *out, 
 		}
 		else {
 			int reason=-1; for (unsigned i=0;i<Reasons;++i) if (!strcmp(words[2],reason_names[i])) reason=i;
-			if (reason<0) { snprintf(out,cap,"filter stats hops|rate|channel|hash|malformed|advert|path|air|sender|text|age|flow|reply|cancel|top"); return 1; }
+			if (reason<0) { snprintf(out,cap,"filter stats hops|rate|channel|hash|malformed|advert|path|air|sender|text|age|flow|reply|cancel|1byte|data|public|top"); return 1; }
 			snprintf(out,cap,"> %s: drops=%u%s",words[2],stats.drops[reason],p.dryrun?" (dry-run)":"");
 			if (reason==Flow) for (unsigned i=0;i<FlowSlots;++i) if (_flows[i].key_len && _flows[i].kind==64 && _flows[i].score) append(out,cap," #%u:score=%u",i,_flows[i].score);
 			if (reason==Hops || reason==Rate) for (unsigned i=0;i<12;++i) if (stats.types[i][reason==Rate]) append(out,cap," %02u:%u",i,stats.types[i][reason==Rate]);
@@ -423,5 +502,6 @@ int PacketFilter::command(PacketFilterPrefs &p, const char *command, char *out, 
 		if (!*out) snprintf(out,cap,"> Filter: no drops recorded");
 		return 1;
 	}
-	return 0;
+	snprintf(out,cap,"Error - unknown filter");
+	return 1;
 }

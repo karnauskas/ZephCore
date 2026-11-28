@@ -1,6 +1,6 @@
 # 0023: Bounded packet filters with source fairness
 
-Status: Accepted, 2026-11-22.
+Status: Accepted, 2026-11-22. Controls, defaults and reset amended by [ADR 0024](0024-unified-forwarding-filter.md).
 
 ## Evidence and problem
 

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #pragma once
 #include <mesh/Packet.h>
+#include "ForwardFilter.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9,8 +10,10 @@
 struct PacketFilterRate { uint16_t limit, seconds, soft; uint8_t hops; };
 struct PacketFilterRule { char pattern[24]; uint16_t seconds; uint8_t probability; };
 struct PacketFilterPrefix { uint8_t bytes[4], length; };
+// enabled and dryrun cover every rule, including the ForwardFilters switches.
+// migrate_enabled is the pre-unification advanced switch, read only from old files.
 struct PacketFilterPrefs {
-	uint8_t enabled, dryrun, hash_bytes, malformed, flow, cancel_duplicates;
+	uint8_t enabled, dryrun, hash_bytes, malformed, flow, cancel_duplicates, migrate_enabled;
 	uint16_t advert_hours, age_minutes, reply_limit, reply_seconds;
 	uint16_t flow_threshold, flow_interval, flow_decay;
 	PacketFilterRate rates[12];
@@ -19,7 +22,10 @@ struct PacketFilterPrefs {
 	PacketFilterRule senders[8], texts[8];
 };
 void packetFilterDefaults(PacketFilterPrefs &prefs);
+void forwardFilterDefaults(ForwardFilters &filters);
 bool packetFilterValid(const PacketFilterPrefs &prefs);
+/* For a file written before the master switch existed (enabled == 0xFF after loading). */
+void packetFilterMigrate(PacketFilterPrefs &prefs);
 
 class PacketFilter {
 public:
@@ -33,15 +39,15 @@ public:
 #else
 	static constexpr unsigned AdvertSlots=64;
 #endif
-	enum Reason { Hops, Rate, Channel, Hash, Malformed, Advert, Path, Sender, Text, Age, Flow, Reply, Duplicate, Reasons };
+	enum Reason { Hops, Rate, Channel, Hash, Malformed, Advert, Path, Sender, Text, Age, Flow, Reply, Duplicate, OneByte, Data, Public, Reasons };
 	struct Counters {
 		uint32_t drops[Reasons]{}, types[12][2]{}, saved_ms = 0, projected_ms = 0;
 		uint32_t channels[16]{}, paths[8]{}, senders[8]{}, texts[8]{}, sender_pass[8]{}, text_pass[8]{};
 		uint32_t unknown = 0, full = 0;
 	};
 	Counters stats;
-	bool allow(const mesh::Packet &packet, const PacketFilterPrefs &prefs, uint32_t now,
-		uint32_t epoch, uint32_t airtime, bool priority, uint32_t random);
+	bool allow(const mesh::Packet &packet, const ForwardFilters &switches, const PacketFilterPrefs &prefs,
+		uint32_t now, uint32_t epoch, uint32_t airtime, bool priority, uint32_t random);
 	bool allowReply(const PacketFilterPrefs &prefs, const uint8_t *source, uint8_t kind,
 		uint32_t now, bool protected_request);
 	void recordDuplicate(const PacketFilterPrefs &prefs, uint32_t airtime, unsigned count = 1);
@@ -49,14 +55,14 @@ public:
 	void resetState();
 	void clearAdverts();
 	// 0 = not this command, 1 = query/runtime action, 2 = changed preferences.
-	int command(PacketFilterPrefs &prefs, const char *command, char *out, size_t cap, uint32_t epoch = 0);
+	int command(ForwardFilters &switches, PacketFilterPrefs &prefs, const char *command, char *out, size_t cap, uint32_t epoch = 0);
 	template<class Save>
-	int handle(PacketFilterPrefs &prefs, const char *text, char *out, size_t cap, Save save, uint32_t epoch = 0)
+	int handle(ForwardFilters &switches, PacketFilterPrefs &prefs, const char *text, char *out, size_t cap, Save save, uint32_t epoch = 0)
 	{
-		PacketFilterPrefs previous=prefs;
-		int result=command(prefs,text,out,cap,epoch);
+		PacketFilterPrefs previous=prefs; ForwardFilters previous_switches=switches;
+		int result=command(switches,prefs,text,out,cap,epoch);
 		if (result!=2) return result;
-		if (!save()) { prefs=previous; snprintf(out,cap,"Error - could not save filter settings"); return result; }
+		if (!save()) { prefs=previous; switches=previous_switches; snprintf(out,cap,"Error - could not save filter settings"); return result; }
 		const char *sub=text+6; while (*sub==' ') ++sub;
 		if (!strncmp(sub,"reset",5) && (!sub[5] || sub[5]==' ')) resetState();
 		for (unsigned i=0;i<8;++i) {
@@ -82,4 +88,6 @@ private:
 	FlowEntry *flow(const uint8_t *key, uint8_t len, uint8_t kind, uint32_t now, uint32_t expiry);
 	bool limited(FlowEntry &entry, const PacketFilterRate &rate, uint32_t now, uint32_t random);
 	bool drop(Reason reason, const PacketFilterPrefs &prefs, uint32_t airtime);
+	int switchCommand(ForwardFilters &switches, const char *name, char *out, size_t cap);
+	void summary(const ForwardFilters &switches, const PacketFilterPrefs &prefs, char *out, size_t cap);
 };

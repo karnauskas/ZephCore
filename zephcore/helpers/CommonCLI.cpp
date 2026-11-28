@@ -375,21 +375,13 @@ void CommonCLI::handleCommand(uint32_t sender_timestamp, const char* command, ch
 #if defined(CONFIG_ZEPHCORE_ROLE_REPEATER) || defined(CONFIG_ZEPHCORE_ROLE_COMPANION)
 #if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
 	if (!strncmp(command,"filter",6) && (!command[6] || command[6]==' ')) {
-		const char *sub=command+6; while (*sub==' ') ++sub;
-		bool legacy=!*sub;
-		const char *legacy_keys[]={"1byte","data","public"};
-		for (const char *key : legacy_keys)
-			if (!strncmp(sub,key,strlen(key)) && (!sub[strlen(key)] || sub[strlen(key)]==' ')) legacy=true;
-		if (legacy) {
-			if (handleForwardFilterCommand(_prefs->forward_filters, command, reply, replyCap(sender_timestamp),
-				[this]() { return _callbacks->savePrefs(); })) return;
-		}
-		else if (auto *filter=_callbacks->getPacketFilter()) {
-			int result=filter->handle(_prefs->packet_filter,command,reply,replyCap(sender_timestamp),
+		if (auto *filter=_callbacks->getPacketFilter()) {
+			filter->handle(_prefs->forward_filters,_prefs->packet_filter,command,reply,replyCap(sender_timestamp),
 				[this]() { return _callbacks->savePrefs(); },getRTCClock()->getCurrentTime());
-			if (result) return;
+		} else {
+			snprintf(reply,replyCap(sender_timestamp),"Error - unknown filter");
 		}
-		snprintf(reply,replyCap(sender_timestamp),"Error - unknown filter"); return;
+		return;
 	}
 #endif
 #endif

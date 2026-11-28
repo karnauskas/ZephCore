@@ -124,6 +124,23 @@ Public `!ping` replies now use `Pong @[Alice] -97(good)/-0.25(fair) ABCD,1234`
 after the normal sender prefix. RSSI/SNR have short quality hints, hop IDs have
 no labels or counts, and direct replies omit IDs.
 
+## One forwarding filter
+
+The `filter 1byte|data|public` switches and the advanced forwarding rules are now
+one filter. `filter off` turns off every rule, `filter dryrun on` makes every rule
+only count, and `filter reset` restores all filter settings, including
+`1byte off, data on, public off`. `filter` and `filter status` now print one
+summary, for example `> Filter: on, 1byte off, data on, public off, rules: none`:
+the master switch, the three switches, every advanced rule you have set, and drop
+totals. `filter stats data` (also `1byte`, `public`) reports the switches' drops.
+
+The master switch is on by default, so upgraded nodes forward exactly as before.
+Advanced rules now have no effect until you set them: hop ceilings and rate and
+reply limits default to `0`, which means off (`filter hops <type> 0` used to block
+that type). If advanced filtering was off before the upgrade, its saved rule values
+are cleared. If it was on, they are kept; if dry-run was also on, `data` now only
+counts until you run `filter dryrun off`.
+
 ## Antenna measurement statistics
 
 Companions and repeaters now offer antenna measurements through local and

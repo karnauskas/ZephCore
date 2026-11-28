@@ -1,6 +1,6 @@
 # ADR 0020 — Forwarding filters
 
-Status: Accepted, 2026-11-20.
+Status: Accepted, 2026-11-20. Enforcement moved into the unified filter by [ADR 0024](0024-unified-forwarding-filter.md).
 
 ## Context
 

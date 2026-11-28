@@ -1,10 +1,24 @@
 #include "test.h"
-#include <ForwardFilter.h>
+#include <PacketFilter.h>
 #include <NodePrefs.h>
 #include <cstring>
 
 extern int mac_test_calls;
 extern bool mac_test_fail;
+
+namespace {
+bool allowFilteredForward(const mesh::Packet *packet, const ForwardFilters &switches)
+{
+    PacketFilter engine; PacketFilterPrefs prefs; packetFilterDefaults(prefs);
+    return engine.allow(*packet, switches, prefs, 0, 0, 100, false, 0);
+}
+template<class Save>
+bool handleForwardFilterCommand(ForwardFilters &switches, const char *command, char *reply, size_t size, Save save)
+{
+    static PacketFilter engine; PacketFilterPrefs prefs; packetFilterDefaults(prefs);
+    return engine.handle(switches, prefs, command, reply, size, save) != 0;
+}
+}
 
 TEST(forward_filter_bounds, "UNIT-FILTER-001", "Forwarding filters cover payload routes path sizes and zero-hop boundaries") {
     NodePrefs prefs; initNodePrefs(&prefs);
@@ -62,7 +76,7 @@ TEST(forward_filter_cli, "UNIT-FILTER-003", "Filter CLI responses persistence fa
     auto run = [&](const char *cmd) {
         return handleForwardFilterCommand(f, cmd, reply, sizeof(reply), [&]() { ++saves; return persist; });
     };
-    CHECK(run("filter")); CHECK(!strcmp(reply, "> 1byte off, data on, public off"));
+    CHECK(run("filter")); CHECK(!strcmp(reply, "> Filter: on, 1byte off, data on, public off, rules: none"));
     CHECK(run("filter data")); CHECK(!strcmp(reply, "> filter data on")); CHECK(saves == 0);
     CHECK(run("filter data off")); CHECK(!strcmp(reply, "OK - filter data off")); CHECK(!f.data && saves == 1);
     CHECK(run("filter data off")); CHECK(saves == 1);
