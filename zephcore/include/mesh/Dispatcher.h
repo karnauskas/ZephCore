@@ -156,6 +156,12 @@ public:
  * \brief  An abstraction for managing instances of Packets (eg. in a static pool),
  *        and for managing the outbound packet queue.
 */
+// ZEPHCORE: pool pressure since boot (stats-pool).
+struct PoolStats {
+  uint32_t alloc_fail;
+  uint16_t free_now, min_free;
+};
+
 class PacketManager {
 public:
   virtual Packet* allocNew() = 0;
@@ -173,6 +179,7 @@ public:
   // score-based RX delay. Instead, schedule access:
   virtual uint32_t getOutboundSchedule(int i) const = 0;
   virtual uint8_t getOutboundPriority(int i) const = 0;
+  virtual void getPoolStats(PoolStats& out) const = 0;
   virtual uint8_t peekNextOutboundPriority(uint32_t now) const = 0;
   // ZEPHCORE: puts back a packet just taken by getNextOutbound() that could not
   // be sent (LBT refusal, final RX gate), ahead of its equal-priority peers so it

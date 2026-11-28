@@ -344,3 +344,49 @@ TEST(packet_filter_abuse_fixes,"UNIT-PFILTER-023","Priority never bypasses rate 
 	for (unsigned i=0;i<4;++i) CHECK(s.allow(request(1,2),sw,r,i,0,100,false,2));
 	CHECK(!s.allow(request(1,2),sw,r,4,0,100,false,2));
 }
+
+TEST(packet_filter_reclaim,"UNIT-PFILTER-024","A full rate table reuses the oldest one-off source but never limit-one state or active sources") {
+	PacketFilter f; PacketFilterPrefs p; packetFilterDefaults(p); p.rates[0].limit=2;
+	for (unsigned i=0;i<PacketFilter::FlowSlots;++i) CHECK(f.allow(request(1,i),sw,p,i,0,100,false,0));
+	auto fresh=request(9,9);
+	CHECK(f.allow(fresh,sw,p,100,0,100,false,0)); CHECK(f.allow(fresh,sw,p,101,0,100,false,0));
+	CHECK(!f.allow(fresh,sw,p,102,0,100,false,0)); CHECK(f.stats.full==0);
+
+	PacketFilter g; PacketFilterPrefs one; packetFilterDefaults(one); one.rates[0].limit=1;
+	for (unsigned i=0;i<PacketFilter::FlowSlots;++i) CHECK(g.allow(request(1,i),sw,one,i,0,100,false,0));
+	CHECK(g.allow(request(9,9),sw,one,100,0,100,false,0)); CHECK(g.stats.full==1);
+	CHECK(!g.allow(request(1,0),sw,one,101,0,100,false,0));
+
+	PacketFilter h;
+	for (unsigned i=0;i<PacketFilter::FlowSlots;++i) { CHECK(h.allow(request(1,i),sw,p,i,0,100,false,0)); CHECK(h.allow(request(1,i),sw,p,i,0,100,false,0)); }
+	CHECK(h.allow(request(9,9),sw,p,100,0,100,false,0)); CHECK(h.stats.full==1);
+	CHECK(!h.allow(request(1,0),sw,p,101,0,100,false,0));
+}
+
+TEST(packet_filter_cap,"UNIT-PFILTER-025","Emergency type caps apply after per-source rules persist and count identically in dry run") {
+	PacketFilter live, dry; PacketFilterPrefs p; packetFilterDefaults(p); char out[161];
+	CHECK(!p.caps[0].limit && p.caps[0].seconds==60);
+	CHECK(live.command(switches,p,"filter cap 0 3 10",out,sizeof(out))==2 && p.caps[0].limit==3 && p.caps[0].seconds==10);
+	for (const char *bad : {"filter cap 12 1 10","filter cap 0 1 0","filter cap 0 x 10"}) {
+		PacketFilterPrefs before=p; CHECK(live.command(switches,p,bad,out,sizeof(out))==1 && !memcmp(&p,&before,sizeof(p)));
+	}
+	PacketFilterPrefs q=p; q.dryrun=1;
+	for (unsigned i=0;i<5;++i) {
+		CHECK(live.allow(request(1,i),sw,p,i,0,100,false,0)==(i<3));
+		CHECK(dry.allow(request(1,i),sw,q,i,0,100,false,0));
+		CHECK(live.stats.drops[PacketFilter::Cap]==dry.stats.drops[PacketFilter::Cap]);
+	}
+	CHECK(live.allow(request(1,7),sw,p,10000,0,100,false,0));
+	p.rates[0].limit=1; PacketFilter order;
+	CHECK(order.allow(request(2,2),sw,p,0,0,100,false,0)); CHECK(!order.allow(request(2,2),sw,p,1,0,100,false,0));
+	CHECK(order.stats.drops[PacketFilter::Rate]==1 && !order.stats.drops[PacketFilter::Cap]);
+	CHECK(live.command(switches,p,"filter",out,sizeof(out))==1 && strstr(out,"cap:1") && strstr(out,"cap:2"));
+	CHECK(live.command(switches,p,"filter cap 0",out,sizeof(out))==1 && !strcmp(out,"00:3,10"));
+	NodePrefs original; initNodePrefs(&original); original.packet_filter.caps[6]={9,30};
+	for (bool server : {false,true}) {
+		FilterStream stream; CHECK(server?serverPrefsToJson(original,stream):companionPrefsToJson(original,stream));
+		NodePrefs loaded; initNodePrefs(&loaded);
+		CHECK(server?serverPrefsFromJson(loaded,stream):companionPrefsFromJson(loaded,stream));
+		CHECK(loaded.packet_filter.caps[6].limit==9 && loaded.packet_filter.caps[6].seconds==30 && !loaded.packet_filter.caps[0].limit);
+	}
+}

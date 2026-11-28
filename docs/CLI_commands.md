@@ -246,6 +246,7 @@ proposed in [Digital Immune System](DIGITAL_IMMUNE_SYSTEM.md).
 | `stats-core` | *(USB only)* Display core mesh statistics |
 | `stats-radio` | *(USB only)* Display radio statistics |
 | `stats-packets` | *(USB only)* Display packet statistics |
+| `stats-pool` | *(USB only)* Packet pool: `{"free":N,"min_free":N,"alloc_fail":N}` — free slots now, the lowest count since boot, and allocations refused because the pool was empty. A `min_free` near 0 or a growing `alloc_fail` means bursts outrun the 32-packet pool |
 | `log start` | Enable packet logging to file |
 | `log stop` | Disable packet logging |
 | `log erase` | Erase the log file |
@@ -1014,6 +1015,18 @@ authorized remote MeshCore CLI sessions. Remote replies show a four-byte key
 prefix and omit age to fit all readings and quality labels in the mesh reply;
 local replies show the full public key and age. Collection always measures the node executing the command.
 
+### MQTT publish batching (observer and repeater uplink)
+
+`get mqtt.batch` / `set mqtt.batch <0-30>` (seconds, default **0**, saved in
+`prefs.json`, applied live). With 0 each broker worker checks its socket and queue
+every 100 ms and publishes at once. With N seconds a connected worker sleeps up to
+N seconds between checks (sooner when a keep-alive ping is due) and publishes the
+queued messages together, so WiFi can stay in power save between bursts. Packets
+arrive at the collector up to N seconds late, and each broker queues at most 8
+messages: on a busy mesh a long interval drops packets, which `get mqtt.status`
+(or `get uplink.mqtt.status`) counts under `dropped`. Start with 5 and raise it
+only while `dropped` stays 0.
+
 ### MQTT packet diagnostics
 
 `get mqtt.status` on an observer, or `get uplink.mqtt.status` on a repeater with
@@ -1119,6 +1132,17 @@ types with a hop ceiling (`hops`) or rate limit (`rate`) and of `channel`,
 clipped with `..` to fit the reply.
 Rooms and observers do not forward and do not expose these commands.
 
+**Dense-mesh profile.** On a busy mesh, cancelling queued flood copies that a
+neighbour already repeated saves the most airtime with the least risk. Stage it in
+dry-run and enable it once `filter stats air` shows projected savings:
+
+```text
+filter dryrun on
+filter cancel on
+filter stats air        (after some traffic: projected=…)
+filter dryrun off
+```
+
 Begin with dry-run, then inspect actual decisions before enforcement:
 
 ```text
@@ -1161,6 +1185,7 @@ The top-level `help` command describes these controls too.
 | `filter flow <threshold> <interval_s> <decay_s>` | Set positive threshold (up to 65535), rapid interval and per-point decay (up to 3600 seconds each) |
 | `filter reply [limit seconds]` | Repeater reply-triggering requests per complete requester key and class; zero limit disables |
 | `filter cancel [on\|off]` | Cancel eligible queued flood copies after hearing further propagation |
+| `filter cap [type [limit seconds]]` | Emergency total per packet type, checked after every per-source rule; 0 limit (default) disables. See below |
 | `filter count` | Hop/rate drops per packet type |
 | `filter stats [topic]` | Detailed counters; topics: hops, rate, channel, hash, malformed, advert, path, air, sender, text, age, flow, reply, cancel, 1byte, data, public, top |
 
@@ -1179,6 +1204,19 @@ ACL priority applies to floods to or from an **admin** access-list entry (guest
 logins do not count). It skips only the hop, hash and path rules; rate, channel,
 content and flow rules still apply to every packet type. Direct forwarding remains
 exempt; local reply limits are separate.
+
+**Emergency caps.** `filter cap <type> <limit> <seconds>` bounds the total of one
+packet type forwarded per window, after per-source budgets, content rules and
+flow scoring have passed it. It exists for floods of spoofed sources, which each
+get a fresh per-source budget. A cap is shared by every source of that type, so
+it has the starvation property per-source budgets avoid: once the cap is spent,
+unrelated sources wait for the next window too. Keep it well above normal traffic
+(several times the busiest legitimate per-source limit) and treat it as a ceiling
+for abuse, not a fairness control. Off by default; `filter stats cap` counts its drops.
+
+When the source table is full, a new source may take the slot of the oldest
+one-off source (one packet, never dropped, no limit of 1); active sources,
+scored flows and reply budgets are never displaced.
 
 **Source fairness:** each configured rate applies independently to the observable
 source/destination pair and packet type, not to all packets of that type. ANON_REQ

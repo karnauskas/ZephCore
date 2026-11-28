@@ -129,6 +129,10 @@ config BT_DIS_MODEL_NUMBER_STR
 	depends on BT_DIS_MODEL_NUMBER
 	default ZEPHCORE_BLE_MODEL
 
+# PHY-update callback (ZephyrBLE.cpp) wherever the controller supports PHY update.
+config BT_USER_PHY_UPDATE
+	default y if BT_PHY_UPDATE
+
 source "$(ZEPHYR_BASE)/Kconfig.zephyr"
 
 # DT-driven PSRAM auto-enable for ESP32 boards (see Kconfig.psram).
@@ -659,6 +663,17 @@ config ZEPHCORE_HOUSEKEEPING_INTERVAL_MS
 	  advertising watchdog, battery) that have no deadline to arm.  Repeaters
 	  and room servers are deadline-driven instead — see
 	  ZEPHCORE_MAINTENANCE_BACKSTOP_MS.
+
+config ZEPHCORE_HOUSEKEEPING_IDLE_INTERVAL_MS
+	int "Companion housekeeping interval while idle (ms)"
+	depends on ZEPHCORE_ROLE_COMPANION
+	default 30000
+	range 1000 600000
+	help
+	  Housekeeping interval while no app is connected, no contact dump is
+	  running and the display is off. ZEPHCORE_HOUSEKEEPING_INTERVAL_MS
+	  applies otherwise. Polled work (battery and low-battery shutdown,
+	  BLE advertising check, noise floor) runs at this pace when idle.
 
 config ZEPHCORE_MAINTENANCE_BACKSTOP_MS
 	int "Repeater / room server maintenance backstop (ms)"
@@ -1470,7 +1485,6 @@ config ZEPHCORE_AUTO_SHUTDOWN_MILLIVOLTS
 config ZEPHCORE_UI_CONFIRM_WINDOW_MS
 	int "Double-press confirmation window (ms)"
 	default 500
-	depends on ZEPHCORE_UI_DISPLAY
 	help
 	  Maximum time between the two KEY_ENTER presses that confirm
 	  destructive actions (shutdown, DFU, offgrid toggle).  The default

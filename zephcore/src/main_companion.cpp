@@ -121,6 +121,7 @@ static void power_policy_tick(void);
 #endif
 
 #define HOUSEKEEPING_INTERVAL_MS CONFIG_ZEPHCORE_HOUSEKEEPING_INTERVAL_MS
+#define HOUSEKEEPING_IDLE_INTERVAL_MS CONFIG_ZEPHCORE_HOUSEKEEPING_IDLE_INTERVAL_MS
 
 static struct k_event mesh_events;
 
@@ -385,6 +386,26 @@ static void run_contact_iteration(void)
 #endif
 }
 
+/* Housekeeping runs at HOUSEKEEPING_INTERVAL_MS while something needs a
+ * prompt tick (an app link, a contact dump, a lit display) and at
+ * HOUSEKEEPING_IDLE_INTERVAL_MS otherwise. Re-evaluated after every wake. */
+static void housekeeping_schedule(void)
+{
+	static uint32_t period_ms;
+	bool busy = companion_transport_up();
+#ifdef ZEPHCORE_LORA
+	busy = busy || (companion_mesh_ptr && companion_mesh_ptr->isContactIterActive());
+#endif
+#if IS_ENABLED(CONFIG_ZEPHCORE_UI_DISPLAY)
+	busy = busy || mc_display_is_on();
+#endif
+	uint32_t period = busy ? HOUSEKEEPING_INTERVAL_MS : HOUSEKEEPING_IDLE_INTERVAL_MS;
+	if (period != period_ms) {
+		period_ms = period;
+		k_timer_start(&housekeeping_timer, K_MSEC(period), K_MSEC(period));
+	}
+}
+
 /* The main thread: blocks until an event, plus the housekeeping tick. */
 static void mesh_event_loop(void)
 {
@@ -396,8 +417,7 @@ static void mesh_event_loop(void)
 #ifdef ZEPHCORE_LORA
 	radio_boot_complete();
 #endif
-	k_timer_start(&housekeeping_timer, K_MSEC(HOUSEKEEPING_INTERVAL_MS),
-		      K_MSEC(HOUSEKEEPING_INTERVAL_MS));
+	housekeeping_schedule();
 
 	for (;;) {
 		uint32_t events = k_event_wait(&mesh_events, MESH_EVENT_ALL, false, K_FOREVER);
@@ -526,6 +546,7 @@ static void mesh_event_loop(void)
 			joystick_ui_task.loop();
 		}
 #endif
+		housekeeping_schedule();
 	}
 }
 

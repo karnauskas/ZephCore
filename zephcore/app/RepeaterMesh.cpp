@@ -1,6 +1,7 @@
 #include <helpers/PingBot.h>
 #include <helpers/WardrivingPolicy.h>
 #include <helpers/PowerBudget.h>
+#include <helpers/RequestPolicy.h>
 #include "RepeaterMesh.h"
 //#include <algorithm>  // ZEPHCORE: not in Zephyr's minimal C++, see simple_sort
 
@@ -599,18 +600,6 @@ void RepeaterMesh::sendFloodReply(mesh::Packet* packet, unsigned long delay_mill
   }
 }
 
-#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
-// ZEPHCORE: forwarding priority is for traffic to or from an admin. Guests log in
-// without a password, so a guest entry would let anyone earn the exemption.
-static bool isAdminHash(ClientACL& acl, const uint8_t* prefix, int len) {
-  for (int i = 0; i < acl.getNumClients(); i++) {
-    ClientInfo* c = acl.getClientByIdx(i);
-    if (c->isAdmin() && memcmp(prefix, c->id.pub_key, len) == 0) return true;
-  }
-  return false;
-}
-#endif
-
 bool RepeaterMesh::allowPacketForward(const mesh::Packet *packet) {
   if (_prefs.disable_fwd) return false;
   if (packet->isRouteFlood()
@@ -654,16 +643,7 @@ bool RepeaterMesh::allowPacketForward(const mesh::Packet *packet) {
   // ZEPHCORE: forwarding filters, shared with off-grid companions.
 #if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
   if (_prefs.packet_filter.enabled) {
-    bool priority = false;
-    uint8_t type = packet->getPayloadType();
-    if (!packet->isRouteFlood()) {
-      priority = false;  // the exemption covers flood rules only
-    } else if ((type == PAYLOAD_TYPE_REQ || type == PAYLOAD_TYPE_RESPONSE || type == PAYLOAD_TYPE_TXT_MSG || type == PAYLOAD_TYPE_PATH) &&
-        packet->payload_len >= 2 + CIPHER_MAC_SIZE + CIPHER_BLOCK_SIZE) {
-      priority = isAdminHash(acl, packet->payload, 1) || isAdminHash(acl, packet->payload + 1, 1);
-    } else if (type == PAYLOAD_TYPE_ANON_REQ && packet->payload_len >= 33) {
-      priority = isAdminHash(acl, packet->payload, 1) || isAdminHash(acl, packet->payload + 1, PUB_KEY_SIZE);
-    }
+    bool priority = request_policy::forwardPriority(acl, *packet);
     if (!_packet_filter.allow(*packet,_prefs.forward_filters,_prefs.packet_filter,_ms->getMillis(),getRTCClock()->getCurrentTime(),
         _radio->getEstAirtimeFor(packet->getRawLength()),priority,getRNG()->nextInt(0,UINT32_MAX))) {
       return false;
@@ -841,9 +821,8 @@ void RepeaterMesh::onAnonDataRecv(mesh::Packet* packet, const uint8_t* secret, c
     memcpy(&timestamp, data, 4);
 #if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
     ClientInfo *known = acl.getClient(sender.pub_key,PUB_KEY_SIZE);
-    bool login = len >= 5 && (data[4] == 0 || data[4] >= ' ');
-    // A replayed login is rejected by handleLoginReq(); it must not spend the requester's reply budget.
-    if (login && known && timestamp <= known->last_timestamp) return;
+    bool login = request_policy::isLoginRequest(data, len);
+    if (request_policy::isReplayedLogin(login, known ? &known->last_timestamp : nullptr, timestamp)) return;
     if (len < 5 || !_packet_filter.allowReply(_prefs.packet_filter,sender.pub_key,
         0x40 | (data[4] < ' ' ? data[4] : 0),_ms->getMillis(),login && known && known->isAdmin())) return;
 #endif
@@ -1498,6 +1477,11 @@ void RepeaterMesh::onDefaultRegionChanged(const RegionEntry* r) {
 // ZEPHCORE: ours. Our board handle.
 void RepeaterMesh::formatStatsReply(char* reply) {
   StatsFormatHelper::formatCoreStats(reply, _board, *_ms, _err_flags, _mgr);
+}
+
+// ZEPHCORE: ours. Packet pool pressure.
+void RepeaterMesh::formatPoolStatsReply(char* reply) {
+  StatsFormatHelper::formatPoolStats(reply, _mgr);
 }
 
 // ZEPHCORE: ours. StatsFormatHelper over the LoRa adapter.

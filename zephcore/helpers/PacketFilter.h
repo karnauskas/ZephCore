@@ -10,6 +10,8 @@
 struct PacketFilterRate { uint16_t limit, seconds, soft; uint8_t hops; };
 struct PacketFilterRule { char pattern[24]; uint16_t seconds; uint8_t probability; };
 struct PacketFilterPrefix { uint8_t bytes[4], length; };
+// Emergency total for one packet type, checked after every per-source rule; limit 0 = off.
+struct PacketFilterCap { uint16_t limit, seconds; };
 // enabled and dryrun cover every rule, including the ForwardFilters switches.
 // migrate_enabled is the pre-unification advanced switch, read only from old files.
 struct PacketFilterPrefs {
@@ -20,6 +22,7 @@ struct PacketFilterPrefs {
 	char channels[16][32], watch[4][32];
 	PacketFilterPrefix paths[8];
 	PacketFilterRule senders[8], texts[8];
+	PacketFilterCap caps[12];
 };
 void packetFilterDefaults(PacketFilterPrefs &prefs);
 void forwardFilterDefaults(ForwardFilters &filters);
@@ -39,7 +42,7 @@ public:
 #else
 	static constexpr unsigned AdvertSlots=64;
 #endif
-	enum Reason { Hops, Rate, Channel, Hash, Malformed, Advert, Path, Sender, Text, Age, Flow, Reply, Duplicate, OneByte, Data, Public, Reasons };
+	enum Reason { Hops, Rate, Channel, Hash, Malformed, Advert, Path, Sender, Text, Age, Flow, Reply, Duplicate, OneByte, Data, Public, Cap, Reasons };
 	struct Counters {
 		uint32_t drops[Reasons]{}, types[12][2]{}, saved_ms = 0, projected_ms = 0;
 		uint32_t channels[16]{}, paths[8]{}, senders[8]{}, texts[8]{}, sender_pass[8]{}, text_pass[8]{};
@@ -77,13 +80,14 @@ private:
 	struct FlowEntry {
 		uint8_t key[34]{}; uint8_t key_len = 0, kind = 0;
 		uint32_t start = 0, last = 0, decay_at = 0, body_hash = 0, drops = 0, expiry = 0;
-		uint16_t count = 0, score = 0, last_len = 0;
+		uint16_t count = 0, score = 0, last_len = 0, limit = 0;
 	};
 	struct AdvertEntry { uint8_t key[32]{}; uint32_t at = 0; bool used = false; };
 	FlowEntry _flows[FlowSlots]{};
 	FlowEntry *_attributed_flow = nullptr;
 	AdvertEntry _adverts[AdvertSlots]{};
 	uint32_t _sender_last[8]{}, _text_last[8]{};
+	uint32_t _cap_start[12]{}; uint16_t _cap_count[12]{};
 	bool _sender_used[8]{}, _text_used[8]{};
 	FlowEntry *flow(const uint8_t *key, uint8_t len, uint8_t kind, uint32_t now, uint32_t expiry);
 	bool limited(FlowEntry &entry, const PacketFilterRate &rate, uint32_t now, uint32_t random);

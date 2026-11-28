@@ -32,6 +32,7 @@ struct ObserverCreds {
 	int32_t  lon_e6;          /* longitude × 1 000 000 (e.g. 19040200 = 19.040200°E) */
 	struct MqttSlot slots[MQTT_CONFIG_SLOTS];
 	uint8_t mqtt_configured;
+	uint8_t batch_s;         /* JSON-only: publish wake interval in seconds, 0 = immediate */
 };
 #define OBSERVER_LEGACY_CREDS_SIZE offsetof(struct ObserverCreds, slots)
 
@@ -40,6 +41,7 @@ static inline void observer_creds_init(struct ObserverCreds *creds)
 {
 	creds->mqtt_port = 443;
 	creds->mqtt_tls  = 1;
+	creds->batch_s   = 0;
 	for (unsigned i = 0; i < MQTT_CONFIG_SLOTS; ++i) mqtt_slot_init(&creds->slots[i], "none");
 }
 

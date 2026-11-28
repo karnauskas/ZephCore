@@ -168,6 +168,9 @@ public:
 		StatsFormatHelper::formatCoreStats(reply, _board, _ms,
 			_mesh.getErrFlags(), &_pool);
 	}
+	void formatPoolStatsReply(char* reply) override {
+		StatsFormatHelper::formatPoolStats(reply, &_pool);
+	}
 	void formatRadioStatsReply(char* reply) override {
 		StatsFormatHelper::formatRadioStats(reply, &_radio, _radio,
 			_mesh.getTotalAirTime(), _mesh.getReceiveAirTime());

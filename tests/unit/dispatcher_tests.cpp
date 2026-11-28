@@ -521,3 +521,17 @@ TEST(mesh_trace_bounds, "UNIT-DISPATCH-020", "TRACE forwards only when the compl
     CHECK(mesh.recv(&partial) == ACTION_RELEASE && mesh.traces == 0 && partial.path_len == 0);
     CHECK(mesh.recv(&full) != ACTION_RELEASE && full.path_len == 1);
 }
+
+TEST(pool_stats, "UNIT-DISPATCH-021", "Pool statistics record allocation failures and the low-water mark") {
+    Fixture f; f.begin();
+    mesh::PoolStats before; f.pool.getPoolStats(before);
+    CHECK(before.free_now == 32);
+    std::vector<mesh::Packet*> held;
+    while (auto *p = f.pool.allocNew()) held.push_back(p);
+    CHECK(f.pool.allocNew() == nullptr);
+    mesh::PoolStats full; f.pool.getPoolStats(full);
+    CHECK(full.free_now == 0 && full.min_free == 0 && full.alloc_fail == before.alloc_fail + 2);
+    for (auto *p : held) f.pool.free(p);
+    mesh::PoolStats after; f.pool.getPoolStats(after);
+    CHECK(after.free_now == 32 && after.min_free == 0 && after.alloc_fail == full.alloc_fail);
+}

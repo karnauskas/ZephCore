@@ -542,6 +542,27 @@ TEST(pjson_leds_default, "UNIT-PJSON-025", "LEDs default off for fresh and keyle
 	}
 }
 
+TEST(mqtt_batch_setting, "UNIT-MQTT-022", "MQTT batch setting validates its range persists in prefs.json and leaves slots untouched") {
+	ObserverCreds creds{}; observer_creds_init(&creds); creds.mqtt_configured = 1;
+	CHECK(creds.batch_s == 0);
+	char out[96];
+	CHECK(mqtt_config_command(&creds, "get mqtt.batch", out, sizeof(out)) == 1 && !strcmp(out, "> 0"));
+	ObserverCreds before = creds;
+	for (const char *bad : {"set mqtt.batch 31", "set mqtt.batch -1", "set mqtt.batch x", "set mqtt.batch "}) {
+		CHECK(mqtt_config_command(&creds, bad, out, sizeof(out)) == 1 && !memcmp(&creds, &before, sizeof(creds)));
+	}
+	CHECK(mqtt_config_command(&creds, "set mqtt.batch 10", out, sizeof(out)) == 2 && creds.batch_s == 10);
+	CHECK(!memcmp(creds.slots, before.slots, sizeof(creds.slots)));
+	NodePrefs p = defaults(); p.uplink_creds = &creds;
+	MemStream saved; CHECK(serverPrefsToJson(p, saved));
+	ObserverCreds loaded{}; observer_creds_init(&loaded);
+	NodePrefs q = defaults(); q.uplink_creds = &loaded;
+	CHECK(serverPrefsFromJson(q, saved) && loaded.batch_s == 10);
+	ObserverCreds old_file{}; observer_creds_init(&old_file); q.uplink_creds = &old_file;
+	MemStream keyless("{zc:{uplink:{configured:1}}}");
+	CHECK(serverPrefsFromJson(q, keyless) && old_file.batch_s == 0);
+}
+
 TEST(pjson_six_slots, "UNIT-PJSON-023", "Sixth MQTT slot persists across smaller active budgets and old five-slot preferences") {
 	ObserverCreds creds{}; observer_creds_init(&creds); creds.mqtt_configured = 1;
 	NodePrefs p = defaults(); p.uplink_creds = &creds;

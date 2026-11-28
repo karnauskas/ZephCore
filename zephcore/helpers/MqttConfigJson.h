@@ -23,6 +23,7 @@ class MqttConfigJson : public ConfigSerializer {
 	ObserverCreds *_c;
 	void structure() override {
 		def("configured", _c->mqtt_configured);
+		def("batch", _c->batch_s);
 		def("flags", _c->uplink_flags);
 		def("ssid", _c->wifi_ssid, sizeof(_c->wifi_ssid));
 		def("psk", _c->wifi_psk, sizeof(_c->wifi_psk));

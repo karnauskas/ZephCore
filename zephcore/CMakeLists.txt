@@ -179,6 +179,10 @@ if(ZEPHCORE_BUILD_ROLE STREQUAL "companion" AND DEFINED _platform_ble_conf_of_${
     file(WRITE "${_version_conf}" "CONFIG_BT_DIS_FW_REV_STR=\"${ZEPHCORE_FIRMWARE_VERSION}\"\n")
     list(APPEND ZEPHCORE_CONFS "${_version_conf}")
 endif()
+# Native Linux has no BLE: its companion talks over TCP.
+if(ZEPHCORE_BUILD_ROLE STREQUAL "companion" AND ZEPHCORE_PLATFORM STREQUAL "linux")
+    zephcore_add_conf(${CMAKE_CURRENT_SOURCE_DIR}/boards/linux_native/linux_companion.conf)
+endif()
 zephcore_board_file(ZEPHCORE_BOARD_CONF board.conf)
 if(ZEPHCORE_BOARD_CONF)
     zephcore_add_conf("${ZEPHCORE_BOARD_CONF}")

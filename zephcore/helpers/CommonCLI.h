@@ -84,6 +84,7 @@ public:
 	virtual void formatStatsReply(char* reply)           { strcpy(reply, "not available"); }
 	virtual void formatRadioStatsReply(char* reply)      { strcpy(reply, "not available"); }
 	virtual void formatPacketStatsReply(char* reply)     { strcpy(reply, "not available"); }
+	virtual void formatPoolStatsReply(char* reply)       { strcpy(reply, "not available"); }
 	virtual mesh::LocalIdentity& getSelfId() = 0;
 	virtual void saveIdentity(const mesh::LocalIdentity& new_id) = 0;
 	virtual void clearStats() = 0;

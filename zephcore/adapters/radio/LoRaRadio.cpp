@@ -1067,7 +1067,7 @@ void LoRaRadio::triggerNoiseFloorCalibrate(int threshold)
 	 * number of times, so the wake schedule never spins on "due now". */
 	if (_noise_floor_retries >= NOISE_FLOOR_MAX_RETRIES) {
 		_noise_floor_retries = 0;
-		_noise_floor_next_ms = now + _measure_interval_ms;
+		_noise_floor_next_ms = now + rxPowerSavingMeasureIntervalMs(_measure_interval_ms, _rxps_armed);
 		return;
 	}
 	_noise_floor_retries++;
@@ -1159,7 +1159,7 @@ void LoRaRadio::triggerNoiseFloorCalibrate(int threshold)
 	}
 
 	/* A full sample landed: next one is a full interval away. */
-	_noise_floor_next_ms = now + _measure_interval_ms;
+	_noise_floor_next_ms = now + rxPowerSavingMeasureIntervalMs(_measure_interval_ms, _rxps_armed);
 	_noise_floor_retries = 0;
 
 	/* Burst quality for `get cad` (sp:). Sorted, so max - min is the spread.

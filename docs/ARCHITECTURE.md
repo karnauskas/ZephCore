@@ -277,7 +277,7 @@ loop():
      - Serialize and transmit
 ```
 
-**Duty Cycle**: a budget of transmit time that holds at most one hour's allowance and refills at the duty percentage (exactly, at any loop rate). Default 10%; `zcDutyCyclePercent()` turns the airtime factor (0-9, every setter and the loader) into a whole percent, never 0. A transmit needs half a maximum packet's airtime in the budget. Admin packets (REQ, RESPONSE, ANON_REQ, CONTROL) are exempt. A busy deferral holds every transmit until its retry time (`tx_hold`); the hold ends when that time is reached. Admin packets this node created
+**Duty Cycle**: a budget of transmit time that holds at most one hour's allowance and refills at the duty percentage (exactly, at any loop rate). Default 10%; `zcDutyCyclePercent()` turns the airtime factor (0-9, every setter and the loader) into a whole percent, never 0. A transmit needs half a maximum packet's airtime in the budget. A busy deferral holds every transmit until its retry time (`tx_hold`); the hold ends when that time is reached. Admin packets this node created
 (REQ, RESPONSE, ANON_REQ, CONTROL; `Packet::forwarding_state` bit 0 clear) are exempt: while the
 budget is short, only the highest-priority such packet is sent and everything else waits.
 Forwarded packets of those types are relay load and stay under the budget.
@@ -286,6 +286,31 @@ Forwarded packets of those types are relay load and stay under the budget.
 packets in the radio ring until a slot frees; the radio's "last" RSSI/SNR is written only by
 `recvRaw()`, so handlers read the signal of the packet being processed. TRACE forwards only
 when the whole next-hop hash lies inside the payload.
+
+**Pool pressure**: `StaticPoolPacketManager` counts allocations refused by an empty
+pool and the lowest free-slot count since boot (`stats-pool`, USB only). The send
+queue and the pool are both 32 entries, so the queue-full eviction path is
+unreachable and carries no counter.
+
+**Radio sampling under RX power saving**: while RX duty cycling is armed, the
+noise-floor sample and the CAD probe riding on it run at 4x the configured
+`probe.interval`, at least 60 s (`rxPowerSavingMeasureIntervalMs`), so periodic
+sampling does not keep waking a radio that is meant to sleep.
+
+**Companion housekeeping**: the tick runs at `ZEPHCORE_HOUSEKEEPING_INTERVAL_MS`
+(5 s) while an app link is up, a contact dump is running or the display is lit,
+and at `ZEPHCORE_HOUSEKEEPING_IDLE_INTERVAL_MS` (30 s) otherwise; the choice is
+re-evaluated after every wake.
+
+**MQTT workers**: each broker worker checks its socket and queue every 100 ms.
+With `mqtt.batch` set (1-30 s, JSON-only `zc.uplink.batch`), a connected worker
+sleeps up to that long instead, bounded by the next keep-alive ping, and publishes
+what queued meanwhile. Removing the 100 ms check altogether needs a wake on enqueue
+(eventfd or an event the worker can wait on alongside its socket) and is not done.
+
+**Repeater request decisions** live in `helpers/RequestPolicy.h`, templated on the
+access list so host tests cover them: forwarding priority needs an admin entry,
+and a replayed login is rejected before it spends the requester's reply budget.
 
 ### 4.6 Maintenance Loop
 

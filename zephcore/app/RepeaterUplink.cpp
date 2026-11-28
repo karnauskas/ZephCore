@@ -38,15 +38,16 @@ bool RepeaterMesh::handleUplinkCommand(const char *command, char *reply, size_t 
 		MqttSlot previous{};
 		const int index = command[8] - '1';
 		const bool update = command[0] == 's' && index >= 0 && index < CONFIG_ZEPHCORE_MQTT_CONNECTIONS;
-		const uint8_t configured = _uplink_creds.mqtt_configured;
+		const uint8_t configured = _uplink_creds.mqtt_configured, batch = _uplink_creds.batch_s;
 		if (update) previous = _uplink_creds.slots[index];
 		const int result = mqtt_config_command(&_uplink_creds, command, reply, reply_size);
 		if (result == 2) {
 			if (!saveUplinkCreds()) {
-				_uplink_creds.slots[index] = previous;
+				if (update) _uplink_creds.slots[index] = previous;
 				_uplink_creds.mqtt_configured = configured;
+				_uplink_creds.batch_s = batch;
 				snprintf(reply, reply_size, "Error: save failed");
-			} else {
+			} else if (update) {
 				markUplinkRebootRequired();
 				snprintf(reply, reply_size, "OK - reboot to apply");
 			}

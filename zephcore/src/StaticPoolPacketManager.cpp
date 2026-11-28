@@ -17,6 +17,7 @@ mesh::Packet packet_pool[POOL_SIZE];
 StaticPoolPacketManager::PacketQueue unused;  // ZEPHCORE: one pool, shared
 bool initialized = false;
 uint32_t alloc_fails = 0;  // ZEPHCORE: getAllocFails()
+mesh::PoolStats pool_stats = {0, POOL_SIZE, POOL_SIZE};
 
 // load up our unusued Packet pool (on first use: no static-init ordering hazard)
 void init_pool() {
@@ -31,11 +32,15 @@ void init_pool() {
 
 mesh::Packet* StaticPoolPacketManager::allocNew() {
   init_pool();  // ZEPHCORE
-  // ZEPHCORE: count the misses (getAllocFails()); provenance belongs to this
-  // allocation, not the previous pool user.
+  // ZEPHCORE: count the misses (getAllocFails()) and the free low-water mark;
+  // provenance belongs to this allocation, not the previous pool user.
   mesh::Packet* pkt = unused.removeByIdx(0);  // just get first one (returns NULL if empty)
-  if (pkt == NULL && alloc_fails < UINT32_MAX) alloc_fails++;
-  if (pkt) pkt->forwarding_state = 0;
+  if (pkt) {
+    pkt->forwarding_state = 0;
+    if (unused.count() < pool_stats.min_free) pool_stats.min_free = unused.count();
+  } else if (alloc_fails < UINT32_MAX) {
+    alloc_fails++;
+  }
   return pkt;
 }
 
@@ -93,6 +98,12 @@ mesh::Packet* StaticPoolPacketManager::removeOutboundByIdx(int i) {
 // ZEPHCORE: schedule access instead of the inbound queue.
 uint32_t StaticPoolPacketManager::getOutboundSchedule(int i) const {
   return send_queue.scheduleAt(i);
+}
+void StaticPoolPacketManager::getPoolStats(mesh::PoolStats& out) const {
+  init_pool();
+  out = pool_stats;
+  out.alloc_fail = alloc_fails;
+  out.free_now = unused.count();
 }
 uint8_t StaticPoolPacketManager::getOutboundPriority(int i) const {
   return send_queue.priorityAt(i);

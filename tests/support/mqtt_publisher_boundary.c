@@ -14,7 +14,7 @@ int test_auth_valid(const char *, size_t, const char *, size_t, const char *);
 struct k_event g_wifi_events;
 static jmp_buf finished;
 static int64_t now;
-static int phase, polls, sent, bad_status, retained_status, multi, multi_sent;
+static int phase, polls, sent, bad_status, retained_status, multi, multi_sent, min_timeout, max_timeout;
 static bool session_up;
 static struct sockaddr_in addr;
 static struct zsock_addrinfo resolved;
@@ -80,7 +80,8 @@ static void queue_packet(void)
 }
 int zsock_poll(struct zsock_pollfd *fds, unsigned count, int timeout)
 {
-	ARG_UNUSED(timeout);
+	if (timeout < min_timeout) min_timeout = timeout;
+	if (timeout > max_timeout) max_timeout = timeout;
 	if (++polls > 20) longjmp(finished, 2);
 	now += 100;
 	if (multi) {
@@ -114,10 +115,11 @@ static void connected_status(void)
 	strcpy(payload, "{\"origin_id\":\"test\",\"stats\":{\"uptime_secs\":42}}");
 	mqtt_publisher_commit(MQTT_PUB_TOPIC_STATUS, strlen(payload));
 }
-int test_mqtt_single(void)
+static int run_single(uint8_t batch)
 {
 	static struct ObserverCreds primary;
 	memset(&primary, 0, sizeof(primary));
+	primary.batch_s = batch; min_timeout = 1 << 30; max_timeout = 0;
 	strcpy(primary.mqtt_host, "one");
 	primary.mqtt_tls = 1; primary.mqtt_port = 443;
 	s_connected = 0; s_pub_queue.count = 0; s_pub_events.bits = 0;
@@ -130,6 +132,8 @@ int test_mqtt_single(void)
 	if (!result) mqtt_thread_fn(NULL, NULL, NULL);
 	return result == 1 && !bad_status && retained_status == 1 && sent == 1 && !session_up && !mqtt_publisher_is_connected();
 }
+int test_mqtt_single(void) { return run_single(0) && min_timeout == 100 && max_timeout == 100; }
+int test_mqtt_batch(void) { return run_single(5) && min_timeout == 100 && max_timeout == 5000; }
 
 int test_mqtt_stats(void)
 {

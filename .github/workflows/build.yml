@@ -88,9 +88,11 @@ jobs:
     # Roles no manifest publishes: compiled, not packaged.
     - name: compile-only roles
       run: |
-        west build -b rak4631 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/kiss_modem.conf"
-        west build -b rak4631 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/forwarder.conf;boards/nrf52840/rak4631/rak13300.conf"
-        west build -b rak4631/nrf52840 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/packet_filter.conf"
+        set -o pipefail
+        west build -b rak4631 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/kiss_modem.conf" 2>&1 | tee -a compile-only.log
+        west build -b rak4631 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/forwarder.conf;boards/nrf52840/rak4631/rak13300.conf" 2>&1 | tee -a compile-only.log
+        west build -b rak4631/nrf52840 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/packet_filter.conf" 2>&1 | tee -a compile-only.log
+        python3 zephcore/scripts/check_build_log.py compile-only.log
 
     - name: ccache stats
       if: always()
@@ -282,21 +284,25 @@ jobs:
 
     - name: compile-only roles
       run: |
-        west build -b xiao_esp32c3 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/kiss_modem.conf"
-        west build -b xiao_esp32s3/esp32s3/procpu zephcore --pristine --sysbuild -- -DEXTRA_CONF_FILE="boards/common/room_server.conf" -Dzephcore_CONFIG_ZEPHCORE_ROLE_ROOM_SERVER=y
-        west build -b ttgo_lora32/esp32/procpu zephcore --pristine
-        west build -b ttgo_lora32/esp32/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/repeater.conf"
-        west build -b ttgo_lora32/esp32/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/observer.conf"
+        set -o pipefail
+        west build -b xiao_esp32c3 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/kiss_modem.conf" 2>&1 | tee -a compile-only.log
+        west build -b xiao_esp32s3/esp32s3/procpu zephcore --pristine --sysbuild -- -DEXTRA_CONF_FILE="boards/common/room_server.conf" -Dzephcore_CONFIG_ZEPHCORE_ROLE_ROOM_SERVER=y 2>&1 | tee -a compile-only.log
+        west build -b ttgo_lora32/esp32/procpu zephcore --pristine 2>&1 | tee -a compile-only.log
+        west build -b ttgo_lora32/esp32/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/repeater.conf" 2>&1 | tee -a compile-only.log
+        west build -b ttgo_lora32/esp32/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/observer.conf" 2>&1 | tee -a compile-only.log
         python3 -c "from pathlib import Path; assert 'CONFIG_ZEPHCORE_MQTT_CONNECTIONS=1' in Path('build/zephyr/.config').read_text().splitlines()"
-        west build -b heltec_wifi_lora32_v3/esp32s3/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/observer.conf"
+        west build -b heltec_wifi_lora32_v3/esp32s3/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/observer.conf" 2>&1 | tee -a compile-only.log
         python3 -c "from pathlib import Path; assert 'CONFIG_ZEPHCORE_MQTT_CONNECTIONS=2' in Path('build/zephyr/.config').read_text().splitlines()"
-        west build -b heltec_wifi_lora32_v4/esp32s3/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/observer.conf"
+        west build -b heltec_wifi_lora32_v4/esp32s3/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/observer.conf" 2>&1 | tee -a compile-only.log
         python3 -c "from pathlib import Path; assert 'CONFIG_ZEPHCORE_MQTT_CONNECTIONS=6' in Path('build/zephyr/.config').read_text().splitlines()"
-        west build -b xiao_esp32s3/esp32s3/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/observer.conf"
+        west build -b xiao_esp32s3/esp32s3/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/observer.conf" 2>&1 | tee -a compile-only.log
         python3 -c "from pathlib import Path; assert 'CONFIG_ZEPHCORE_MQTT_CONNECTIONS=6' in Path('build/zephyr/.config').read_text().splitlines()"
-        west build -b esp32_devkitc/esp32/procpu zephcore --pristine
-        west build -b esp32_devkitc/esp32/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/repeater.conf"
-        west build -b heltec_wifi_lora32_v3/esp32s3/procpu zephcore --pristine --sysbuild -- -DEXTRA_CONF_FILE="boards/common/repeater.conf;boards/common/repeater_uplink.conf" -Dzephcore_CONFIG_ZEPHCORE_ROLE_REPEATER=y
+        west build -b esp32_devkitc/esp32/procpu zephcore --pristine 2>&1 | tee -a compile-only.log
+        west build -b esp32_devkitc/esp32/procpu zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/repeater.conf" 2>&1 | tee -a compile-only.log
+        west build -b heltec_wifi_lora32_v3/esp32s3/procpu zephcore --pristine --sysbuild -- -DEXTRA_CONF_FILE="boards/common/repeater.conf;boards/common/repeater_uplink.conf" -Dzephcore_CONFIG_ZEPHCORE_ROLE_REPEATER=y 2>&1 | tee -a compile-only.log
+        west build -b xiao_esp32s3/esp32s3/procpu zephcore --pristine --sysbuild -- -DEXTRA_CONF_FILE="boards/common/repeater.conf;boards/common/repeater_uplink.conf" -Dzephcore_CONFIG_ZEPHCORE_ROLE_REPEATER=y -Dzephcore_CONFIG_ZEPHCORE_MQTT_CONNECTIONS=3 2>&1 | tee -a compile-only.log
+        python3 -c "from pathlib import Path; assert 'CONFIG_ZEPHCORE_MQTT_CONNECTIONS=3' in Path('build/zephcore/zephyr/.config').read_text().splitlines()"
+        python3 zephcore/scripts/check_build_log.py compile-only.log
 
     - name: ccache stats
       if: always()
