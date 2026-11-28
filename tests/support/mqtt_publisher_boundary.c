@@ -32,7 +32,8 @@ int mqtt_connect(struct mqtt_client *c)
 	    c->transport.type != MQTT_TRANSPORT_SECURE_WEBSOCKET ||
 	    strcmp(c->transport.websocket.config.host, host) || strcmp(c->transport.websocket.config.url, "/") ||
 	    !c->transport.websocket.config.tmp_buf || c->transport.websocket.config.tmp_buf_len < 256 ||
-	    !strstr((const char *)c->will_message->utf8, "\"origin_id\"")) return -EINVAL;
+	    !strstr((const char *)c->will_message->utf8, "\"origin_id\"") ||
+	    !strstr((const char *)c->will_message->utf8, "\"origin\":\"observer\"")) return -EINVAL;
 	c->transport.tcp.sock = c->transport.tls.sock = 0;
 	if (multi && c == &s_brokers[0].client) return -ECONNREFUSED;
 	c->transport.websocket.sock = c == &s_brokers[1].client ? 3 : 2;

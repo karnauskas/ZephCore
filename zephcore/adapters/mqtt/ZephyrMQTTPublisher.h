@@ -28,14 +28,15 @@ enum mqtt_pub_topic {
 /*
  * Start the MQTT publisher thread.
  *   creds         — runtime credentials; pointer kept, must remain valid.
- *   client_id     — legacy caller label; wire client IDs use the public key and slot.
+ *   origin        — node name, sent as "origin" in the offline will message.
+ *                   Wire client IDs use the public key and slot.
  *   status_topic  — topic for retained online/offline status messages.
  *   packets_topic — topic for received LoRa packet JSON messages.
  *
  * Must be called once from main() after wifi_station_start().
  */
 void mqtt_publisher_start(const struct ObserverCreds *creds,
-			  const char *client_id,
+			  const char *origin,
 			  const char *status_topic,
 			  const char *packets_topic);
 
