@@ -24,9 +24,13 @@ class AntennaStats {
 		uint8_t key[PUB_KEY_SIZE] = {};
 		Samples rssi, snr, remote_snr;
 		uint32_t heard = 0, probe_tag = 0;
+		// Floods this neighbour relayed to us, attributed by the last path hash.
+		Samples link_rssi, link_snr;
+		uint32_t link_first = 0, link_dup = 0;
 	};
 	Entry _entries[8] = {};
 	unsigned _count = 0, _next = 0;
+	uint32_t _link_ambiguous = 0;
 	uint32_t _tag = 0, _started = 0;
 	bool _probing = false;
 
@@ -56,6 +60,31 @@ public:
 		e->rssi.add(rssi);
 		e->snr.add(packet._snr);
 		e->heard = now;
+	}
+
+	// The transmitter of a received flood is the last hash in its path. It is an
+	// unverified 1-3 byte prefix, so it only counts toward a stored neighbour whose
+	// key it matches uniquely; a prefix shared by two stored keys is skipped.
+	struct LastHop { uint8_t hash[3]; uint8_t size; };
+	static bool lastHop(const mesh::Packet& packet, LastHop& hop) {
+		if (!packet.isRouteFlood() || !mesh::Packet::isValidPathLen(packet.path_len) || !packet.getPathHashCount()) return false;
+		hop.size = packet.getPathHashSize();
+		memcpy(hop.hash, packet.path + (packet.getPathHashCount() - 1) * hop.size, hop.size);
+		return true;
+	}
+
+	void relayed(const LastHop& hop, int rssi, int8_t snr, bool first) {
+		Entry *match = nullptr;
+		for (unsigned i = 0; i < _count; ++i) {
+			if (memcmp(_entries[i].key, hop.hash, hop.size)) continue;
+			if (match) { if (_link_ambiguous != UINT32_MAX) ++_link_ambiguous; return; }
+			match = &_entries[i];
+		}
+		if (!match) return;
+		match->link_rssi.add(rssi);
+		match->link_snr.add(snr);
+		uint32_t &n = first ? match->link_first : match->link_dup;
+		if (n != UINT32_MAX) ++n;
 	}
 
 	void startProbe(uint32_t tag, uint32_t now) {
@@ -119,9 +148,50 @@ public:
 		}
 	}
 
+	static unsigned lead(const Entry& e) {
+		uint64_t total = (uint64_t)e.link_first + e.link_dup;
+		return total ? (unsigned)(e.link_first * 100ull / total) : 0;
+	}
+
+	void formatLink(unsigned index, char *reply, size_t size) const {
+		if (index >= _count) {
+			snprintf(reply, size, "No neighbour at index %u (%u stored)", index, _count);
+			return;
+		}
+		const auto& e = _entries[index];
+		char key[9];
+		for (unsigned i = 0; i < 4; ++i) snprintf(key + i * 2, 3, "%02X", e.key[i]);
+		if (!e.link_rssi.count) { snprintf(reply, size, "%u %s LINK none", index, key); return; }
+		const double rssi_mean = double(e.link_rssi.sum) / e.link_rssi.count;
+		const double snr_mean = double(e.link_snr.sum) / e.link_snr.count / 4;
+		snprintf(reply, size, "%u %s LINK first=%lu dup=%lu lead=%u%% RSSI=%d/%.2f/%d(%s) SNR=%.2f/%.2f/%.2f(%s)",
+			index, key, (unsigned long)e.link_first, (unsigned long)e.link_dup, lead(e),
+			e.link_rssi.min, rssi_mean, e.link_rssi.max, rssiQuality(rssi_mean),
+			e.link_snr.min / 4.0, snr_mean, e.link_snr.max / 4.0, snrQuality(snr_mean));
+	}
+
+	void formatLinks(char *reply, size_t size) const {
+		int used = snprintf(reply, size, "links:");
+		for (unsigned i = 0; i < _count && used >= 0 && size_t(used) < size; ++i) {
+			const auto& e = _entries[i];
+			uint64_t total = (uint64_t)e.link_first + e.link_dup;
+			used += snprintf(reply + used, size - used, " %u:%02X%02X %u%%/%lu", i, e.key[0], e.key[1],
+				lead(e), (unsigned long)(total > UINT32_MAX ? UINT32_MAX : total));
+		}
+		if (used >= 0 && size_t(used) < size && _link_ambiguous)
+			snprintf(reply + used, size - used, " amb=%lu", (unsigned long)_link_ambiguous);
+	}
+
 	bool command(const char *command, char *reply, size_t size, uint32_t now) {
 		if (strcmp(command, "antenna") == 0) {
-			snprintf(reply, size, "%u/8 neighbours; antenna <0..7> | probe | reset; min/mean/max", _count);
+			snprintf(reply, size, "%u/8 neighbours; antenna <0..7> | link <0..7> | links | probe | reset; min/mean/max", _count);
+		} else if (strcmp(command, "antenna links") == 0) {
+			formatLinks(reply, size);
+		} else if (strncmp(command, "antenna link ", 13) == 0) {
+			char *end;
+			unsigned long index = strtoul(command + 13, &end, 10);
+			if (end == command + 13 || *end || index >= 8) snprintf(reply, size, "Usage: antenna link <0..7>");
+			else formatLink(index, reply, size);
 		} else if (strcmp(command, "antenna reset") == 0) {
 			reset();
 			snprintf(reply, size, "OK - antenna stats reset");

@@ -1,3 +1,4 @@
+#include <mesh/SimpleMeshTables.h>
 #include <helpers/PingBot.h>
 /*
  * SPDX-License-Identifier: MIT
@@ -131,10 +132,17 @@ bool CompanionMesh::allowPacketForward(const mesh::Packet *packet)
 	return true;
 }
 
-#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
 mesh::DispatcherAction CompanionMesh::onRecvPacket(mesh::Packet *packet)
 {
+	// Link statistics read the last hop before forwarding appends ours; a flood the
+	// duplicate table counted is a repeat, anything else a first copy.
+	AntennaStats::LastHop hop;
+	const bool link = prefs.antenna_stats && AntennaStats::lastHop(*packet, hop);
+	const uint32_t dups = ((SimpleMeshTables *)getTables())->getNumFloodDups();
 	auto action = BaseChatMesh::onRecvPacket(packet);
+	if (link) antenna_stats.relayed(hop, (int)_radio->getLastRSSI(), packet->_snr,
+					((SimpleMeshTables *)getTables())->getNumFloodDups() == dups);
+#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
 	if (action == ACTION_RELEASE && mesh::offgridActive(prefs) && prefs.packet_filter.enabled && prefs.packet_filter.cancel_duplicates) {
 		uint32_t airtime;
 		unsigned cancelled = cancelPendingFlood(*packet,prefs.packet_filter.dryrun,airtime);
@@ -143,9 +151,9 @@ mesh::DispatcherAction CompanionMesh::onRecvPacket(mesh::Packet *packet)
 			if (!prefs.packet_filter.dryrun) getContentionTracker().extractDupeCount(mesh::ContentionTracker::computePacketHash32(packet));
 		}
 	}
+#endif
 	return action;
 }
-#endif
 
 bool CompanionMesh::isOffgridActive() const
 {

@@ -14,12 +14,23 @@ int test_auth_valid(const char *, size_t, const char *, size_t, const char *);
 struct k_event g_wifi_events;
 static jmp_buf finished;
 static int64_t now;
-static int phase, polls, sent, bad_status, retained_status, multi, multi_sent, min_timeout, max_timeout;
+static int phase, polls, sent, bad_status, retained_status, multi, multi_sent, min_timeout, max_timeout, queued_timeout;
+static int wake_pending[256], next_eventfd = 100;
 static bool session_up;
 static struct sockaddr_in addr;
 static struct zsock_addrinfo resolved;
 
 int64_t k_uptime_get(void) { return now; }
+int zvfs_eventfd(unsigned int initval, int flags)
+{
+	ARG_UNUSED(flags);
+	if (next_eventfd > 250) next_eventfd = 100;
+	wake_pending[next_eventfd] = initval != 0;
+	return next_eventfd++;
+}
+int zvfs_eventfd_write(int fd, zvfs_eventfd_t value) { ARG_UNUSED(value); wake_pending[fd] = 1; return 0; }
+int zvfs_eventfd_read(int fd, zvfs_eventfd_t *value) { *value = wake_pending[fd]; wake_pending[fd] = 0; return 0; }
+void zc_wifi_station_set_down_cb(void (*cb)(void)) { ARG_UNUSED(cb); }
 bool zc_wifi_station_is_connected(void) { return true; }
 void zc_wifi_station_session_up(bool up) { session_up = up; }
 void mqtt_client_init(struct mqtt_client *c) { memset(c, 0, sizeof(*c)); }
@@ -78,12 +89,16 @@ static void queue_packet(void)
 	strcpy(mqtt_publisher_stage(&size), "sample");
 	mqtt_publisher_commit(MQTT_PUB_TOPIC_PACKETS, 6);
 }
+/* A wait: returns at once when the wake eventfd is set, otherwise lets the
+ * requested timeout pass. Arrivals the phases queue below set the eventfd. */
 int zsock_poll(struct zsock_pollfd *fds, unsigned count, int timeout)
 {
 	if (timeout < min_timeout) min_timeout = timeout;
 	if (timeout > max_timeout) max_timeout = timeout;
+	if (count > 1 && s_brokers[multi ? 1 : 0].queue.count && timeout > queued_timeout) queued_timeout = timeout;
 	if (++polls > 20) longjmp(finished, 2);
-	now += 100;
+	if (count != 2) longjmp(finished, 5);
+	if (!wake_pending[fds[1].fd]) now += timeout >= 0 ? timeout : 100;
 	if (multi) {
 		if (fds[0].fd != 3) longjmp(finished, 4);
 		fds[0].revents = s_brokers[1].connected ? 0 : ZSOCK_POLLIN;
@@ -91,15 +106,17 @@ int zsock_poll(struct zsock_pollfd *fds, unsigned count, int timeout)
 			strcpy(mqtt_publisher_stage(NULL), "sample");
 			mqtt_publisher_commit_packet(4, 6);
 		} else if (multi_sent == 9) longjmp(finished, 3);
+		fds[1].revents = wake_pending[fds[1].fd] ? ZSOCK_POLLIN : 0;
 		return 0;
 	}
-	if (count != 1 || fds[0].fd != 2 || !s_broker.open) longjmp(finished, 2);
+	if (fds[0].fd != 2 || !s_broker.open) longjmp(finished, 2);
 	fds[0].revents = s_broker.connected ? 0 : ZSOCK_POLLIN;
 	if (phase == 0 && mqtt_publisher_is_connected()) {
 		queue_packet(); phase = 1;
 	} else if (phase == 1 && sent == 1) {
 		phase = 2; queue_packet();
 	}
+	fds[1].revents = wake_pending[fds[1].fd] ? ZSOCK_POLLIN : 0;
 	return 0;
 }
 
@@ -119,7 +136,7 @@ static int run_single(uint8_t batch)
 {
 	static struct ObserverCreds primary;
 	memset(&primary, 0, sizeof(primary));
-	primary.batch_s = batch; min_timeout = 1 << 30; max_timeout = 0;
+	primary.batch_s = batch; min_timeout = 1 << 30; max_timeout = 0; queued_timeout = 0;
 	strcpy(primary.mqtt_host, "one");
 	primary.mqtt_tls = 1; primary.mqtt_port = 443;
 	s_connected = 0; s_pub_queue.count = 0; s_pub_events.bits = 0;
@@ -132,8 +149,11 @@ static int run_single(uint8_t batch)
 	if (!result) mqtt_thread_fn(NULL, NULL, NULL);
 	return result == 1 && !bad_status && retained_status == 1 && sent == 1 && !session_up && !mqtt_publisher_is_connected();
 }
-int test_mqtt_single(void) { return run_single(0) && min_timeout == 100 && max_timeout == 100; }
-int test_mqtt_batch(void) { return run_single(5) && min_timeout == 100 && max_timeout == 5000; }
+/* Idle and connected, a worker sleeps until its keep-alive ping, not 100 ms;
+ * a queued packet is published on the wake, without waiting. */
+int test_mqtt_single(void) { return run_single(0) && max_timeout >= 10000 && queued_timeout == 0; }
+/* With mqtt.batch 5 a queued packet waits out the 5 s window, then publishes. */
+int test_mqtt_batch(void) { return run_single(5) && queued_timeout == 5000; }
 
 int test_mqtt_stats(void)
 {

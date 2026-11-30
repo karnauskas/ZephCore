@@ -7,6 +7,7 @@
 #define ARG_UNUSED(x) (void)(x)
 #define BIT(n) (1U << (n))
 #define MIN(a,b) ((a)<(b)?(a):(b))
+#define MAX(a,b) ((a)>(b)?(a):(b))
 #define K_MSEC(ms) (ms)
 #define K_NO_WAIT 0
 #define K_FOREVER -1
@@ -40,4 +41,5 @@ static inline void k_mutex_lock(struct k_mutex *m, int wait) { ARG_UNUSED(m); AR
 static inline void k_mutex_unlock(struct k_mutex *m) { ARG_UNUSED(m); }
 static inline void k_msgq_init(struct k_msgq *q, char *buf, size_t size, unsigned count) { ARG_UNUSED(buf); ARG_UNUSED(count); q->count=0; q->size=size; }
 static inline void k_msgq_purge(struct k_msgq *q) { q->count=0; }
+static inline unsigned k_msgq_num_used_get(struct k_msgq *q) { return q->count; }
 static inline void k_event_init(struct k_event *e) { e->bits=0; }

@@ -261,9 +261,7 @@ protected:
 
 	/* Client repeat / off-grid forwarding */
 	bool allowPacketForward(const mesh::Packet *packet) override;
-#if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
 	mesh::DispatcherAction onRecvPacket(mesh::Packet *packet) override;
-#endif
 
 	/* Path discovery: sees the path data before the base class strips it */
 	bool onContactPathRecv(ContactInfo &from, uint8_t *in_path, uint8_t in_path_len,

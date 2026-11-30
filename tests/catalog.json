@@ -948,6 +948,11 @@
       "source": "tests/unit/prefs_json_tests.cpp"
     },
     {
+      "id": "UNIT-ANTENNA-009",
+      "name": "Link statistics attribute relayed floods by a unique last-hop hash and count first copies against repeats",
+      "source": "tests/unit/antenna_stats_tests.cpp"
+    },
+    {
       "id": "UNIT-MQTT-010",
       "name": "All broker presets match the pinned reference including transports credentials and CA roots",
       "source": "tests/unit/mqtt_config_tests.cpp"

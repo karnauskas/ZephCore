@@ -881,6 +881,14 @@ Observer and room-server firmware do not offer this command.
   Each group ends with the mean's quality: `excellent`, `good`, `fair`, `weak` or
   `poor`, using the pingbot scale above. For example:
   `RSSI=-100/-95.00/-90(good) SNR=-0.25/1.12/2.50(good)`.
+- `antenna link <0..7>` — link quality of floods that neighbour relayed to you:
+  `first` floods it delivered before anyone else, `dup` repeats it sent of floods
+  already heard, `lead` = first/(first+dup), and RSSI/SNR minimum/mean/maximum of
+  those packets, e.g.
+  `0 ABCD0000 LINK first=2 dup=1 lead=66% RSSI=-110/-100.00/-90(good) SNR=...`.
+- `antenna links` — one line for all neighbours: `links: 0:ABCD 66%/3 1:1234 0%/1`
+  (`lead/total relayed`), plus `amb=N` floods skipped because their last-hop hash
+  matched two stored neighbours.
 - `antenna probe` — queue one zero-hop discovery request to nearby repeaters.
   Replies `Err - antenna.stats is off` while collection is off.
 - `antenna reset` — clear samples and cancel collection for the outstanding probe.
@@ -907,6 +915,16 @@ not respond. Companions contribute adverts but do not answer discovery requests.
 Relayed packets and replayed share adverts are excluded. A probe accepts matching
 full-key responses for 60 seconds after queueing; starting another replaces it.
 
+**Link statistics** reuse the same eight neighbours but come from ordinary
+traffic: every received flood names its transmitter in the last hash of its path
+(1–3 bytes). That hash is not a verified identity, so a flood counts only when it
+matches exactly one stored neighbour's key, and the RX/TX readings above stay
+advert- and probe-only. A neighbour must first be stored (from its own zero-hop
+advert or a probe reply) before its relays count. A high `lead` means that
+neighbour is usually your fastest source of new traffic; a neighbour that only
+repeats what others already delivered has a low one. Collected only with
+`antenna.stats on`; cleared by `antenna reset` and on reboot.
+
 Keep neighbours and radio settings fixed when comparing antennas. Reset before
 each antenna or radio change. Samples are lost on reboot and are independent of
 `clear stats`. Commands work through USB, the companion app CLI/v-contact, and
@@ -917,10 +935,11 @@ local replies show the full public key and age. Collection always measures the n
 ### MQTT publish batching (observer and repeater uplink)
 
 `get mqtt.batch` / `set mqtt.batch <0-30>` (seconds, default **0**, saved in
-`prefs.json`, applied live). With 0 each broker worker checks its socket and queue
-every 100 ms and publishes at once. With N seconds a connected worker sleeps up to
-N seconds between checks (sooner when a keep-alive ping is due) and publishes the
-queued messages together, so WiFi can stay in power save between bursts. Packets
+`prefs.json`, applied live). Broker workers sleep until a message is queued or a
+keep-alive ping is due, so an idle observer or uplink no longer wakes every 100 ms.
+With 0 a queued packet is published at once. With N seconds queued packets wait up
+to N seconds and are published together, so WiFi can stay in power save between
+bursts; a status message, or a queue close to full, is published at once. Packets
 arrive at the collector up to N seconds late, and each broker queues at most 8
 messages: on a busy mesh a long interval drops packets, which `get mqtt.status`
 (or `get uplink.mqtt.status`) counts under `dropped`. Start with 5 and raise it
