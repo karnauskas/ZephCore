@@ -28,6 +28,10 @@ extern struct k_event g_wifi_events;
 #define WIFI_READY_BIT   BIT(0)   /* WiFi connected + DHCP + SNTP done */
 #define WIFI_RECONNECT_BIT BIT(1) /* Internal: trigger reconnect */
 
+/* Called (from the network event context) whenever the link is lost, after
+ * WIFI_READY_BIT is cleared. One consumer; NULL clears it. */
+void zc_wifi_station_set_down_cb(void (*cb)(void));
+
 /*
  * Start the WiFi STA subsystem.
  *   ssid, psk     — the network; pointers kept (read at every connect), so they

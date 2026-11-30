@@ -143,6 +143,8 @@ with `set leds on`. Devices that already saved an LED setting keep it.
 
 ## Power and resilience
 
+- MQTT broker workers on observers and repeater uplinks now sleep until a packet
+  is queued or a keep-alive is due, instead of waking every 100 ms.
 - `set mqtt.batch <seconds>` (observer and repeater uplink, default 0) lets the
   MQTT worker sleep between publishes so WiFi can power-save; packets reach the
   collector up to that many seconds late. Watch `dropped` in `get mqtt.status`.
@@ -194,6 +196,11 @@ readings, with quality words describing each mean on the same scale as ping
 replies. Remote replies use four-byte key prefixes and omit age to fit the labels.
 Probe replies also report how the neighbour heard your transmission
 (SNR only). Statistics live in RAM and clear on reboot; probes run only on request.
+
+`antenna link <0..7>` and `antenna links` show how well each stored neighbour's
+relays reach you: how often it delivers new floods first, how often it only
+repeats, and the RSSI/SNR of those packets. The last-hop hash of a flood is not a
+verified identity, so a relay counts only when it matches one stored neighbour.
 
 Collection is off by default to save power: enable it with
 `set antenna.stats on` (saved; `get antenna.stats` shows the state). Neighbours

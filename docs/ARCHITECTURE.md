@@ -302,11 +302,19 @@ sampling does not keep waking a radio that is meant to sleep.
 and at `ZEPHCORE_HOUSEKEEPING_IDLE_INTERVAL_MS` (30 s) otherwise; the choice is
 re-evaluated after every wake.
 
-**MQTT workers**: each broker worker checks its socket and queue every 100 ms.
-With `mqtt.batch` set (1-30 s, JSON-only `zc.uplink.batch`), a connected worker
-sleeps up to that long instead, bounded by the next keep-alive ping, and publishes
-what queued meanwhile. Removing the 100 ms check altogether needs a wake on enqueue
-(eventfd or an event the worker can wait on alongside its socket) and is not done.
+**MQTT workers**: each broker worker sleeps in `zsock_poll` on its socket and a
+per-worker eventfd. `commit()` writes the eventfd when it queues a message, a
+reconnect request writes it, and the WiFi station's link-down callback writes all
+of them, so the worker wakes for exactly those events. Otherwise the poll timeout
+is the next real deadline: the CONNACK deadline while connecting, then the
+keep-alive ping (a quarter of the keep-alive before expiry), a JWT renewal, or the
+`mqtt.batch` window. An idle connected worker therefore wakes about once per ping
+interval instead of every 100 ms. With `mqtt.batch` set (1-30 s, JSON-only
+`zc.uplink.batch`), queued packets wait out the window and publish together; a
+status message or a queue within two slots of full publishes at once. Eventfds are
+sized by Zephyr from `ZVFS_EVENTFD_ADD_SIZE_ZEPHCORE_MQTT` (one per slot) and
+`ZVFS_EVENTFD_ADD_SIZE_ZEPHCORE_WIFI_OTA`; if one cannot be created, that worker
+falls back to a 100 ms poll and logs it.
 
 **Repeater request decisions** live in `helpers/RequestPolicy.h`, templated on the
 access list so host tests cover them: forwarding priority needs an admin entry,
@@ -835,7 +843,17 @@ identity already stored keeps every sample, excellent or not.
 
 RX samples come from verified, zero-hop, non-share adverts and matched zero-hop
 discovery responses. Arbitrary packets cannot reliably identify their immediate
-transmitter and do not contribute. Each entry holds counts, RSSI/SNR minimum,
+transmitter and do not contribute to those samples.
+
+Link statistics are kept apart from them (`antenna link <i>`, `antenna links`).
+Each role's `onRecvPacket` takes the last path hash of a received flood (the
+transmitting neighbour, 1–3 unverified bytes) before forwarding appends its own,
+then compares the duplicate table's flood-duplicate count before and after
+`Mesh::onRecvPacket` to tell a first copy from a repeat. The flood is credited to
+a stored neighbour only when the hash matches exactly one stored key; shared
+prefixes are counted as ambiguous and skipped, and no entry is ever created from
+traffic. Per neighbour it keeps first/repeat counts and RSSI/SNR samples of the
+relayed packets (40 bytes per entry, 320 bytes per table). Each entry holds counts, RSSI/SNR minimum,
 mean and maximum, plus last-received monotonic time. RX RSSI/SNR and reported
 TX SNR groups label the mean using the shared `helpers/SignalQuality.h` ping
 scale (`excellent`, `good`, `fair`, `weak`, `poor`). Discovery responses are

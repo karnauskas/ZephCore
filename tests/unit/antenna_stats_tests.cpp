@@ -246,3 +246,43 @@ TEST(antenna_excellent, "UNIT-ANTENNA-007", "Antenna never stores a new peer hea
 	CHECK(full.text().find("00 age=") != std::string::npos);
 	CHECK(full.text(7).find("07 age=") != std::string::npos);
 }
+
+TEST(antenna_links, "UNIT-ANTENNA-009", "Link statistics attribute relayed floods by a unique last-hop hash and count first copies against repeats") {
+	Fixture f;
+	f.key[0] = 0xAB; f.key[1] = 0xCD; f.stats.advert(f.packet, f.key, -100, 0);
+	uint8_t other[PUB_KEY_SIZE] = {0x12, 0x34}; f.stats.advert(f.packet, other, -100, 0);
+	mesh::Packet relay = f.packet;
+	relay.header = ROUTE_TYPE_FLOOD | (PAYLOAD_TYPE_TXT_MSG << PH_TYPE_SHIFT);
+	relay.setPathHashSizeAndCount(2, 2);
+	relay.path[0] = 0x99; relay.path[1] = 0x99; relay.path[2] = 0xAB; relay.path[3] = 0xCD;
+	AntennaStats::LastHop hop;
+	CHECK(AntennaStats::lastHop(relay, hop) && hop.size == 2 && hop.hash[0] == 0xAB && hop.hash[1] == 0xCD);
+	f.stats.relayed(hop, -90, 8, true);
+	f.stats.relayed(hop, -110, -4, true);
+	f.stats.relayed(hop, -100, 0, false);
+	char reply[256];
+	CHECK(f.stats.command("antenna link 0", reply, sizeof(reply), 0));
+	CHECK(std::string(reply) == "0 ABCD0000 LINK first=2 dup=1 lead=66% RSSI=-110/-100.00/-90(good) SNR=-1.00/0.33/2.00(good)");
+	CHECK(f.stats.command("antenna link 1", reply, sizeof(reply), 0) && std::string(reply) == "1 12340000 LINK none");
+	CHECK(f.stats.command("antenna link 8", reply, sizeof(reply), 0) && std::string(reply).find("Usage:") == 0);
+
+	relay.path[3] = 0xEE;
+	CHECK(AntennaStats::lastHop(relay, hop)); f.stats.relayed(hop, -50, 40, true);
+	relay.setPathHashSizeAndCount(1, 1); relay.path[0] = 0x12;
+	CHECK(AntennaStats::lastHop(relay, hop) && hop.size == 1); f.stats.relayed(hop, -95, 0, false);
+	CHECK(f.stats.command("antenna links", reply, sizeof(reply), 0));
+	CHECK(std::string(reply) == "links: 0:ABCD 66%/3 1:1234 0%/1");
+
+	uint8_t twin[PUB_KEY_SIZE] = {0x12, 0x77}; f.stats.advert(f.packet, twin, -100, 0);
+	f.stats.relayed(hop, -95, 0, true);
+	CHECK(f.stats.command("antenna links", reply, sizeof(reply), 0) && std::string(reply).find("1:1234 0%/1") != std::string::npos);
+	CHECK(std::string(reply).find("amb=1") != std::string::npos);
+
+	relay.setPathHashSizeAndCount(2, 0); CHECK(!AntennaStats::lastHop(relay, hop));
+	relay.header = ROUTE_TYPE_DIRECT | (PAYLOAD_TYPE_TXT_MSG << PH_TYPE_SHIFT); relay.setPathHashSizeAndCount(2, 1);
+	CHECK(!AntennaStats::lastHop(relay, hop));
+	char remote[162]; memset(remote, 0xA5, sizeof(remote));
+	CHECK(f.stats.command("antenna link 0", remote, 161, 0) && static_cast<unsigned char>(remote[161]) == 0xA5);
+	CHECK(f.stats.command("antenna reset", reply, sizeof(reply), 0));
+	CHECK(f.stats.command("antenna links", reply, sizeof(reply), 0) && std::string(reply) == "links:");
+}

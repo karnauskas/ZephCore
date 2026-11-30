@@ -143,6 +143,7 @@ const Entry entries[] = {
 	{Room, 0, false, "get|set allow.read.only <on|off> - Read-only guest access"},
 	{Forwarders, 0, false, "get|set antenna.stats <on|off> - Collect antenna statistics"},
 	{Forwarders, 0, false, "antenna [index] - Reception and peer signal statistics"},
+	{Forwarders, 0, false, "antenna link <index> / links - Relayed-flood link quality per neighbour"},
 	{Forwarders, 0, false, "antenna reset - Reset antenna statistics"},
 	{Forwarders, 0, false, "antenna probe - Probe direct neighbours"},
 	{Forwarders, 0, false, "get|set pingbot <on|off> - Channel ping replies"},

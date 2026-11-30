@@ -4,6 +4,22 @@ config ZVFS_OPEN_MAX
 	depends on ZVFS
 	default ZEPHCORE_MQTT_CONNECTIONS if MQTT_LIB
 
+# One eventfd per MQTT worker wakes it on enqueue instead of polling.
+config ZVFS_EVENTFD
+	default y if MQTT_LIB && (ZEPHCORE_ROLE_OBSERVER || ZEPHCORE_REPEATER_UPLINK)
+
+config ZVFS_EVENTFD_ADD_SIZE_ZEPHCORE_MQTT
+	int
+	depends on ZVFS_EVENTFD && MQTT_LIB && (ZEPHCORE_ROLE_OBSERVER || ZEPHCORE_REPEATER_UPLINK)
+	default ZEPHCORE_MQTT_CONNECTIONS
+
+# WiFi OTA's eventfds beyond those its HTTP server and the sockets service declare:
+# four in total, as the OTA images have always had.
+config ZVFS_EVENTFD_ADD_SIZE_ZEPHCORE_WIFI_OTA
+	int
+	depends on ZVFS_EVENTFD && ZEPHCORE_WIFI_OTA
+	default 2
+
 config WEBSOCKET_MAX_CONTEXTS
 	depends on WEBSOCKET_CLIENT
 	default ZEPHCORE_MQTT_CONNECTIONS if MQTT_LIB

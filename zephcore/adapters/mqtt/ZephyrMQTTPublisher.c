@@ -9,6 +9,7 @@
 #include <zephyr/net/tls_credentials.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/atomic.h>
+#include <zephyr/zvfs/eventfd.h>
 #if defined(CONFIG_MBEDTLS_HAVE_TIME_DATE)
 #include <zephyr/sys/clock.h>
 #endif
@@ -47,6 +48,9 @@ struct broker {
 	uint32_t backoff_s;
 	unsigned index;
 	bool open, connected, legacy_topics, pending_legacy;
+	int wake_fd;              /* eventfd: written on enqueue, reconnect and WiFi loss */
+	atomic_t flush;           /* a status message is queued: publish without batching */
+	int64_t batch_due;        /* mqtt.batch: when the oldest queued message is due */
 };
 static __noinit struct broker s_brokers[BROKERS];
 #if defined(CONFIG_ESP_SPIRAM)
@@ -234,20 +238,47 @@ static void apply_config(struct broker *b)
 	k_mutex_unlock(&s_config_lock);
 }
 
-/* 100 ms, or with mqtt.batch set and the session up, the batch interval capped
- * so the keep-alive ping (due at a quarter of the keep-alive left) stays on time.
- * Messages queued meanwhile are published on the next wake. */
-static int poll_timeout_ms(struct broker *b)
+static void wake(struct broker *b)
 {
-	unsigned batch = s_creds ? MIN(s_creds->batch_s, MQTT_BATCH_MAX_S) : 0;
-	if (!batch || !b->connected) return 100;
-	int timeout = (int)batch * 1000;
-	int left = mqtt_keepalive_time_left(&b->client);
-	if (left >= 0) {
-		int until_ping = left - (int)b->client.keepalive * 250;
-		if (until_ping < timeout) timeout = until_ping;
+	if (b->wake_fd >= 0) (void)zvfs_eventfd_write(b->wake_fd, 1);
+}
+
+static unsigned batch_seconds(void)
+{
+	return s_creds ? MIN(s_creds->batch_s, MQTT_BATCH_MAX_S) : 0;
+}
+
+/* Publish now, or hold for mqtt.batch: a status message, a nearly full queue
+ * or an expired batch window publishes everything queued. */
+static bool drain_due(struct broker *b, int64_t now)
+{
+	if (!k_msgq_num_used_get(&b->queue)) { b->batch_due = 0; return false; }
+	unsigned batch = batch_seconds();
+	if (!batch || atomic_get(&b->flush) || k_msgq_num_used_get(&b->queue) >= PUB_QUEUE_LEN - 2) return true;
+	if (!b->batch_due) b->batch_due = now + (int64_t)batch * 1000;
+	return now >= b->batch_due;
+}
+
+/* How long the worker may sleep: until the CONNACK deadline, the keep-alive ping
+ * (due at a quarter of the keep-alive left), a JWT renewal or the batch window.
+ * Enqueue, reconnect and WiFi loss wake it through wake_fd. Without wake_fd
+ * (eventfd allocation failed) it falls back to checking every 100 ms. */
+static int sleep_ms(struct broker *b, int64_t now)
+{
+	if (b->wake_fd < 0) return 100;
+	int64_t due = INT64_MAX;
+	if (!b->connected) {
+		due = b->connack_deadline;
+	} else {
+		int left = mqtt_keepalive_time_left(&b->client);
+		if (left >= 0) due = now + MAX(0, left - (int)b->client.keepalive * 250);
+		if (b->endpoint.auth == MQTT_AUTH_JWT && strcmp(b->slot.preset, "waev")) due = MIN(due, b->renew_at);
+		if (b->batch_due) due = MIN(due, b->batch_due);
 	}
-	return timeout < 100 ? 100 : timeout;
+	if (due == INT64_MAX) return -1;
+	/* Already due but deferred (e.g. a ping refused with EAGAIN): retry shortly. */
+	if (due <= now) return 100;
+	return (int)MIN(due - now, (int64_t)INT32_MAX);
 }
 
 static void mqtt_thread_fn(void *p1, void *p2, void *p3)
@@ -294,7 +325,11 @@ static void mqtt_thread_fn(void *p1, void *p2, void *p3)
 			b->open = true;
 			b->connack_deadline = k_uptime_get() + 5000;
 		}
-		while (b->connected && k_msgq_get(&b->queue, &b->drain, K_NO_WAIT) == 0) {
+		if (b->connected && drain_due(b, k_uptime_get())) {
+			b->batch_due = 0;
+			atomic_clear(&b->flush);
+		}
+		while (b->connected && !b->batch_due && k_msgq_get(&b->queue, &b->drain, K_NO_WAIT) == 0) {
 			const char *topic = b->drain.topic == MQTT_PUB_TOPIC_PACKETS ? b->packets_topic : b->status_topic;
 			int rc = do_publish(&b->client, topic, b->drain.payload, b->drain.payload_len,
 				b->drain.topic == MQTT_PUB_TOPIC_STATUS && b->endpoint.retain);
@@ -309,8 +344,16 @@ static void mqtt_thread_fn(void *p1, void *p2, void *p3)
 			}
 		}
 		if (!b->open) continue;
-		struct zsock_pollfd fd = { .fd = get_sock(b), .events = ZSOCK_POLLIN };
-		int rc = zsock_poll(&fd, 1, poll_timeout_ms(b));
+		struct zsock_pollfd fds[2] = {
+			{ .fd = get_sock(b), .events = ZSOCK_POLLIN },
+			{ .fd = b->wake_fd, .events = ZSOCK_POLLIN },
+		};
+		int rc = zsock_poll(fds, b->wake_fd >= 0 ? 2 : 1, sleep_ms(b, k_uptime_get()));
+		struct zsock_pollfd fd = fds[0];
+		if (b->wake_fd >= 0 && (fds[1].revents & ZSOCK_POLLIN)) {
+			zvfs_eventfd_t ignored;
+			(void)zvfs_eventfd_read(b->wake_fd, &ignored);
+		}
 		if (rc < 0 || (fd.revents & (ZSOCK_POLLERR | ZSOCK_POLLHUP | ZSOCK_POLLNVAL))) {
 			atomic_set(&b->error, rc < 0 ? -errno : -ECONNRESET);
 			stop_broker(b); continue;
@@ -355,6 +398,12 @@ static void snapshot(struct broker *b)
 	memcpy(b->pending_iata, s_creds->mqtt_iata, sizeof(b->pending_iata));
 }
 
+/* WiFi lost: wake every worker so it notices at once instead of at its next deadline. */
+static void wake_all(void)
+{
+	for (unsigned i = 0; i < BROKERS; ++i) wake(&s_brokers[i]);
+}
+
 void mqtt_publisher_start(const struct ObserverCreds *creds, const char *origin,
 	const char *status_topic, const char *packets_topic)
 {
@@ -365,9 +414,12 @@ void mqtt_publisher_start(const struct ObserverCreds *creds, const char *origin,
 	snprintf(s_packets_topic, sizeof(s_packets_topic), "%s", packets_topic);
 	mqtt_auth_public_key(s_device);
 	memset(s_brokers, 0, sizeof(s_brokers));
+	zc_wifi_station_set_down_cb(wake_all);
 	for (unsigned i = 0; i < BROKERS; ++i) {
 		struct broker *b = &s_brokers[i];
 		b->index = i;
+		b->wake_fd = zvfs_eventfd(0, ZVFS_EFD_NONBLOCK);
+		if (b->wake_fd < 0) LOG_ERR("mqtt%u: no eventfd (%d), polling every 100 ms", i + 1, b->wake_fd);
 		k_msgq_init(&b->queue, s_queue_data[i], sizeof(struct pub_msg), PUB_QUEUE_LEN);
 		k_event_init(&b->events);
 		snapshot(b);
@@ -399,7 +451,11 @@ static void commit(enum mqtt_pub_topic topic, int len, unsigned type)
 		}
 		if (k_msgq_put(&b->queue, &s_stage, K_NO_WAIT)) {
 			if (topic == MQTT_PUB_TOPIC_PACKETS) { atomic_inc(&b->dropped); atomic_inc(&s_packets_dropped); }
-		} else if (topic == MQTT_PUB_TOPIC_PACKETS) { atomic_inc(&b->queued); atomic_inc(&s_packets_queued); }
+			continue;
+		}
+		if (topic == MQTT_PUB_TOPIC_PACKETS) { atomic_inc(&b->queued); atomic_inc(&s_packets_queued); }
+		else atomic_set(&b->flush, 1);
+		wake(b);
 	}
 }
 void mqtt_publisher_commit(enum mqtt_pub_topic topic, int len) { commit(topic, len, 255); }
@@ -437,6 +493,7 @@ void mqtt_publisher_reconnect_slot(unsigned slot)
 	k_mutex_lock(&s_config_lock, K_FOREVER);
 	snapshot(&s_brokers[slot]);
 	k_event_post(&s_brokers[slot].events, PUB_RECONNECT_BIT);
+	wake(&s_brokers[slot]);
 	k_mutex_unlock(&s_config_lock);
 }
 void mqtt_publisher_reconnect(void)

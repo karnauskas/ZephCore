@@ -28,6 +28,7 @@
 #include <stdio.h>
 
 LOG_MODULE_REGISTER(wifi_station, CONFIG_LOG_DEFAULT_LEVEL);
+static void (*s_down_cb)(void);
 
 /* ========== Shared event object ========== */
 
@@ -164,6 +165,7 @@ static void wifi_event_handler(struct net_mgmt_event_callback *cb,
 		s_wifi_ready   = false;
 		sleep_block_update();
 		k_event_clear(&g_wifi_events, WIFI_READY_BIT);
+		if (s_down_cb) s_down_cb();
 		/* A lost link is reconnected by the driver; a connect request now
 		 * would be refused with -EALREADY and a CONN_FAIL event. */
 		break;
@@ -260,7 +262,13 @@ void zc_wifi_station_reconnect(void)
 	s_wifi_ready   = false;
 	sleep_block_update();
 	k_event_clear(&g_wifi_events, WIFI_READY_BIT);
+	if (s_down_cb) s_down_cb();
 	k_work_reschedule(&connect_work, K_MSEC(200));
+}
+
+void zc_wifi_station_set_down_cb(void (*cb)(void))
+{
+	s_down_cb = cb;
 }
 
 void zc_wifi_station_session_up(bool up)

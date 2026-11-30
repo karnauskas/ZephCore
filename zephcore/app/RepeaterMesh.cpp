@@ -799,7 +799,14 @@ mesh::DispatcherAction RepeaterMesh::onRecvPacket(mesh::Packet* pkt) {
   } else {
     recv_pkt_region = nullptr;
   }
+  // ZEPHCORE: link statistics read the last hop before forwarding appends ours; a
+  // flood the duplicate table counted is a repeat, anything else a first copy.
+  AntennaStats::LastHop hop;
+  const bool link = _prefs.antenna_stats && AntennaStats::lastHop(*pkt, hop);
+  const uint32_t dups = ((SimpleMeshTables *)getTables())->getNumFloodDups();
   auto action = Mesh::onRecvPacket(pkt);
+  if (link) antenna_stats.relayed(hop, (int)_radio->getLastRSSI(), pkt->_snr,
+                                  ((SimpleMeshTables *)getTables())->getNumFloodDups() == dups);
 #if defined(CONFIG_ZEPHCORE_PACKET_FILTER)
   if (action == ACTION_RELEASE && _prefs.packet_filter.enabled && _prefs.packet_filter.cancel_duplicates) {
     uint32_t airtime;
