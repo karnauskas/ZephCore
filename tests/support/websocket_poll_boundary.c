@@ -1,66 +1,92 @@
 #include <assert.h>
 #include <errno.h>
-#include <stdarg.h>
 #include <stddef.h>
 #include <stdbool.h>
 enum { ZSOCK_POLLIN = 1, ZSOCK_POLLOUT = 2, ZSOCK_POLLHUP = 4 };
-enum { ZFD_IOCTL_POLL_PREPARE, ZFD_IOCTL_POLL_UPDATE, ZFD_IOCTL_POLL_OFFLOAD,
-	ZFD_IOCTL_SET_LOCK };
+enum { ZFD_IOCTL_SET_LOCK };
 #define CONFIG_ZVFS_POLL_MAX 4
-struct zsock_pollfd { int fd; short events, revents; };
+#define ARG_UNUSED(x) (void)(x)
+#define zsock_pollfd zvfs_pollfd
+struct zvfs_pollfd { int fd; short events, revents; };
+struct k_poll_event { int unused; };
 struct websocket_context { int real_sock; struct { size_t count; } recv_buf; };
-struct fd_op_vtable { int (*ioctl)(void *, unsigned, va_list); };
+struct fd_op_vtable {
+	int (*poll_prepare)(void *, struct zvfs_pollfd *, struct k_poll_event **, struct k_poll_event *);
+	int (*poll_update)(void *, struct zvfs_pollfd *, struct k_poll_event **);
+	int (*poll_offload)(void *, struct zvfs_pollfd *, int, int);
+};
 static struct websocket_context ws;
-static int result, timeout_seen, bookkeeping;
+static int result, timeout_seen, bookkeeping, errno_value;
 static short underlying_events;
-static int underlying_ioctl(void *, unsigned request, va_list args)
+static int underlying_prepare(void *obj, struct zvfs_pollfd *pfd, struct k_poll_event **pev,
+			      struct k_poll_event *end)
 {
-	if (request == ZFD_IOCTL_POLL_OFFLOAD) {
-		struct zsock_pollfd *fds = va_arg(args, struct zsock_pollfd *);
-		int count = va_arg(args, int);
-		timeout_seen = va_arg(args, int);
-		for (int i = 0; i < count; ++i) {
-			assert(fds[i].fd == 1);
-			fds[i].revents = underlying_events;
-		}
-	} else {
-		struct zsock_pollfd *pfd = va_arg(args, struct zsock_pollfd *);
-		pfd->revents = underlying_events;
-		++bookkeeping;
+	(void)obj; (void)pev; (void)end;
+	pfd->revents = underlying_events;
+	++bookkeeping;
+	return result;
+}
+static int underlying_update(void *obj, struct zvfs_pollfd *pfd, struct k_poll_event **pev)
+{
+	(void)obj; (void)pev;
+	pfd->revents = underlying_events;
+	++bookkeeping;
+	return result;
+}
+static int underlying_offload(void *obj, struct zvfs_pollfd *fds, int count, int timeout)
+{
+	(void)obj;
+	timeout_seen = timeout;
+	for (int i = 0; i < count; ++i) {
+		assert(fds[i].fd == 1);
+		fds[i].revents = underlying_events;
 	}
 	return result;
 }
-static const struct fd_op_vtable websocket_fd_op_vtable = { NULL };
-static const struct fd_op_vtable underlying_vtable = { underlying_ioctl };
-static void *zvfs_get_fd_obj(int fd, const struct fd_op_vtable *, int)
+static const struct fd_op_vtable websocket_fd_op_vtable = { NULL, NULL, NULL };
+static const struct fd_op_vtable underlying_vtable = {
+	underlying_prepare, underlying_update, underlying_offload };
+static void *zvfs_get_fd_obj(int fd, const struct fd_op_vtable *vtable, int err)
 {
+	(void)vtable; (void)err;
 	return fd == 2 ? &ws : NULL;
 }
-static void *zvfs_get_fd_obj_and_vtable(int fd, const struct fd_op_vtable **vtable, void *)
+static void *zvfs_get_fd_obj_and_vtable(int fd, const struct fd_op_vtable **vtable, void *lock)
 {
+	(void)lock;
 	assert(fd == 1);
 	*vtable = &underlying_vtable;
 	return &ws;
 }
-static int zvfs_fdtable_call_ioctl(const struct fd_op_vtable *vtable, void *ctx,
-				 unsigned request, ...)
+static int zvfs_fdtable_call_poll_prepare(const struct fd_op_vtable *vtable, void *obj,
+	struct zvfs_pollfd *pfd, struct k_poll_event **pev, struct k_poll_event *end)
 {
-	va_list args;
-	va_start(args, request);
-	int ret = vtable->ioctl(ctx, request, args);
-	va_end(args);
-	return ret;
+	return vtable->poll_prepare(obj, pfd, pev, end);
 }
+static int zvfs_fdtable_call_poll_update(const struct fd_op_vtable *vtable, void *obj,
+	struct zvfs_pollfd *pfd, struct k_poll_event **pev)
+{
+	return vtable->poll_update(obj, pfd, pev);
+}
+static int zvfs_fdtable_call_poll_offload(const struct fd_op_vtable *vtable, void *obj,
+	struct zvfs_pollfd *fds, int nfds, int timeout)
+{
+	return vtable->poll_offload(obj, fds, nfds, timeout);
+}
+#undef errno
+#define errno errno_value
 #include "websocket_poll.inc"
-static int native_ioctl(unsigned request, ...)
+static int prepare(struct zvfs_pollfd *fd)
 {
-	va_list args;
-	va_start(args, request);
-	int ret = websocket_ioctl_vmeth(&ws, request, args);
-	va_end(args);
-	return ret;
+	struct k_poll_event events[1], *pev = events;
+	return websocket_poll_prepare_vmeth(&ws, fd, &pev, events + 1);
 }
-static void reset()
+static int update(struct zvfs_pollfd *fd)
+{
+	struct k_poll_event events[1], *pev = events;
+	return websocket_poll_update_vmeth(&ws, fd, &pev);
+}
+static void reset(void)
 {
 	ws = (struct websocket_context){ 1, { 9 } };
 	result = 0; underlying_events = 0; timeout_seen = -1; bookkeeping = 0;
@@ -68,33 +94,33 @@ static void reset()
 
 int test_websocket_native_poll(void) {
 	reset();
-	struct zsock_pollfd fd = { 2, ZSOCK_POLLIN, 0 };
+	struct zvfs_pollfd fd = { 2, ZSOCK_POLLIN, 0 };
 	// Three one-byte frames remain after the first CONNACK byte was read.
 	for (int i = 0; i < 3; ++i) {
-		assert(native_ioctl(ZFD_IOCTL_POLL_PREPARE, &fd) == -EALREADY);
+		assert(prepare(&fd) == -EALREADY);
 		result = -EAGAIN;
-		assert(native_ioctl(ZFD_IOCTL_POLL_UPDATE, &fd) == 0);
+		assert(update(&fd) == 0);
 		assert(fd.revents & ZSOCK_POLLIN);
 		ws.recv_buf.count -= 3;
 		result = 0;
 	}
 	assert(bookkeeping == 6);
-	assert(native_ioctl(ZFD_IOCTL_POLL_PREPARE, &fd) == 0);
-	assert(native_ioctl(ZFD_IOCTL_POLL_UPDATE, &fd) == 0);
+	assert(prepare(&fd) == 0);
+	assert(update(&fd) == 0);
 	assert(fd.revents == 0);
 	ws.recv_buf.count = 3;
 	fd.events = ZSOCK_POLLOUT;
-	assert(native_ioctl(ZFD_IOCTL_POLL_PREPARE, &fd) == 0);
+	assert(prepare(&fd) == 0);
 	fd.events = ZSOCK_POLLIN;
 	result = -EBADF;
-	assert(native_ioctl(ZFD_IOCTL_POLL_UPDATE, &fd) == -EBADF);
-	assert(native_ioctl(ZFD_IOCTL_POLL_PREPARE, &fd) == -EBADF);
+	assert(update(&fd) == -EBADF);
+	assert(prepare(&fd) == -EBADF);
 	return 1;
 }
 
 int test_websocket_offload_poll(void) {
 	reset();
-	struct zsock_pollfd fd = { 2, ZSOCK_POLLIN, 0 };
+	struct zvfs_pollfd fd = { 2, ZSOCK_POLLIN, 0 };
 	assert(websocket_poll_offload(&fd, 1, 5000) == 1);
 	assert(timeout_seen == 0 && fd.fd == 2 && fd.revents == ZSOCK_POLLIN);
 	underlying_events = ZSOCK_POLLHUP; result = 1;

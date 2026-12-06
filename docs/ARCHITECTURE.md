@@ -1482,7 +1482,7 @@ Like the standby depth, the choice follows from the duty interval alone, never f
 
 **Repeater mode**
 
-Repeaters and room servers default to `CONFIG_ZEPHCORE_REPEATER_GPS_INTERVAL_SEC` (24 h) for GPS duty — GPS wakes only for a periodic time-sync fix (5-minute acquire window). Existing saved intervals are retained. The interval is unified with companion via `prefs.gps_interval` and is configurable at runtime via `set gps duty <sec>`; persists across reboots. `helpers/GpsPowerSchedule.h` pins cold/warm/server window selection for host tests. Valid fixes still end a duty acquisition early, and `gps sync` requests an immediate fresh acquisition without enabling a disabled GPS.
+Repeaters and room servers default to `CONFIG_ZEPHCORE_REPEATER_GPS_INTERVAL_SEC` (24 h) for GPS duty — GPS wakes only for a periodic time-sync fix (5-minute acquire window). Existing saved intervals are retained. The interval is unified with companion via `prefs.gps_interval` and is configurable at runtime via `set gps duty <sec>`; persists across reboots. Valid fixes still end a duty acquisition early, and `gps sync` requests an immediate fresh acquisition without enabling a disabled GPS.
 
 ### 7.4 USB (`adapters/usb/`)
 

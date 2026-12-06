@@ -18,6 +18,7 @@ struct { uint16_t ocv_mv[1] = {4200}; } battery_curve_default;
 struct Callbacks {
 	float getContentionEstimate() { return 2; }
 	float getFloodDelayFactor() { return 1.5f; }
+	unsigned getLbtWindowSlots() { return 10; }
 };
 struct Harness {
 	struct Regions {

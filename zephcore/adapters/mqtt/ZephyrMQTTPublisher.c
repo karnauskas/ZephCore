@@ -53,7 +53,7 @@ struct broker {
 	int64_t batch_due;        /* mqtt.batch: when the oldest queued message is due */
 };
 static __noinit struct broker s_brokers[BROKERS];
-#if defined(CONFIG_ESP_SPIRAM)
+#if defined(CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM)
 #define MQTT_QUEUE_RAM __attribute__((section(".ext_ram.bss")))
 #else
 #define MQTT_QUEUE_RAM __noinit

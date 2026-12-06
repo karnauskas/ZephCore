@@ -145,6 +145,7 @@ TEST(identity_is_small_order, "UNIT-IDENTITY-008", "isSmallOrder flags exactly t
         }
     }
     for (const auto& vector : vectors) { auto pub = hex(vector.pub); CHECK(!mesh::Identity::isSmallOrder(pub.data())); }
+}
 
 TEST(observer_restore, "UNIT-IDENTITY-010", "Observer key restore validates expanded hex and reports persistence failures") {
 	auto source = identity();

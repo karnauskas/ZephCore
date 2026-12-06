@@ -23,11 +23,13 @@ int atomic_get(const int *value) { return *value; }
 void atomic_set(int *value, int next) { *value = next; }
 #define LOG_DBG(...) do {} while (0)
 #define LOG_ERR(...) do {} while (0)
+#define LOG_INF(...) do {} while (0)
+#define LORA_CAD_MODE_LBT 1
 struct LoRaRadio {
 	struct { bool loramac_node = false; } _ops;
 	device *_dev;
 	lora_modem_config desired, _last_cfg;
-	bool _config_cached = true;
+	bool _config_cached = true, _lbt_off_in_driver = false;
 	int _in_recv_mode = 1, _last_hw_error = 0;
 	explicit LoRaRadio(device& driver) : _dev(&driver) {}
 	void buildModemConfig(lora_modem_config& cfg, bool tx) { cfg = desired; cfg.tx = tx; }
@@ -40,6 +42,7 @@ struct LoRaRadio {
 #include "radio_config.inc"
 #undef LOG_DBG
 #undef LOG_ERR
+#undef LOG_INF
 }
 
 TEST(radio_power_change, "UNIT-RADIOCFG-001", "Changing TX power cancels RX before configuring and preserves direction fast paths") {

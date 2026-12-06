@@ -1,7 +1,7 @@
 #include "test.h"
 #include <cstring>
 extern "C" int test_mqtt_single(void);
-TEST(mqtt_worker, "UNIT-MQTT-001", "Single MQTT worker publishes and clears its session after a publish failure") {
+TEST(mqtt_worker, "UNIT-MQTT-023", "Single MQTT worker publishes and clears its session after a publish failure") {
 	CHECK(test_mqtt_single());
 }
 extern "C" int test_mqtt_batch(void);

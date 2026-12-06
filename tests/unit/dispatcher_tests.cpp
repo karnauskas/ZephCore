@@ -93,7 +93,7 @@ TEST(dispatch_admin_budget, "UNIT-DISPATCH-008", "Due admin packet can transmit 
     f.clock.now += 10; f.dispatcher.loop(); CHECK(f.radio.attempts == 2);
     f.complete(); CHECK(f.pool.getFreeCount() == 32);
 }
-TEST(dispatch_admin_scope, "UNIT-DISPATCH-018", "Only this node's due admin packet bypasses a short budget and it is the packet sent") {
+TEST(dispatch_admin_scope, "UNIT-DISPATCH-030", "Only this node's due admin packet bypasses a short budget and it is the packet sent") {
     Fixture f; f.begin(10);
     f.dispatcher.sendPacket(f.packet(), 0); f.dispatcher.loop(); f.complete();
     auto forwarded = f.packet(PAYLOAD_TYPE_REQ); forwarded->forwarding_state = 1;
@@ -118,7 +118,7 @@ TEST(dispatch_rx_drain, "UNIT-DISPATCH-009", "One wake drains RX ring rejects in
     CHECK(f.dispatcher.getNumRecvFlood() == 1 && f.dispatcher.getNumRecvDirect() == 1);
     CHECK(f.dispatcher.getReceiveAirTime() == 200 && f.pool.getFreeCount() == 32);
 }
-TEST(dispatch_rx_pool_full, "UNIT-DISPATCH-019", "A full packet pool leaves received data queued until a slot frees") {
+TEST(dispatch_rx_pool_full, "UNIT-DISPATCH-031", "A full packet pool leaves received data queued until a slot frees") {
     Fixture f; f.begin();
     std::vector<mesh::Packet*> held;
     while (auto *p = f.pool.allocNew()) held.push_back(p);
@@ -447,6 +447,7 @@ TEST(dispatch_peer_hold, "UNIT-DISPATCH-029", "A hold for another radio defers T
     d.peer_receiving = false; clock.now += 100; d.loop();
     CHECK(radio.attempts == 1);
     radio.completion = true; d.loop(); CHECK(pool.getFreeCount() == 32);
+}
 
 TEST(dispatch_cancel_forward,"UNIT-PFILTER-009","Duplicate heard cancels only matching queued forwarded floods with exactly once ownership") {
     Fixture f; f.begin();
@@ -493,7 +494,7 @@ TEST(dispatch_receive_provenance,"UNIT-PFILTER-018","Receive pipeline marks forw
     auto local=f.packet(); CHECK(local->forwarding_state==0); f.pool.free(local);
 }
 
-TEST(mesh_trace_bounds, "UNIT-DISPATCH-020", "TRACE forwards only when the complete next-hop hash lies inside the payload") {
+TEST(mesh_trace_bounds, "UNIT-DISPATCH-032", "TRACE forwards only when the complete next-hop hash lies inside the payload") {
     struct Rng : mesh::RNG { void random(uint8_t *dest, size_t len) override { memset(dest, 0, len); } } rng;
     struct Rtc : mesh::RTCClock {
         uint32_t getCurrentTime() override { return 0; }
@@ -522,7 +523,7 @@ TEST(mesh_trace_bounds, "UNIT-DISPATCH-020", "TRACE forwards only when the compl
     CHECK(mesh.recv(&full) != ACTION_RELEASE && full.path_len == 1);
 }
 
-TEST(pool_stats, "UNIT-DISPATCH-021", "Pool statistics record allocation failures and the low-water mark") {
+TEST(pool_stats, "UNIT-DISPATCH-033", "Pool statistics record allocation failures and the low-water mark") {
     Fixture f; f.begin();
     mesh::PoolStats before; f.pool.getPoolStats(before);
     CHECK(before.free_now == 32);

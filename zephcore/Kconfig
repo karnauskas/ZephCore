@@ -36,7 +36,7 @@ config TLS_MAX_CREDENTIALS_NUMBER
 
 config MBEDTLS_HEAP_CUSTOM_SECTION
 	depends on MBEDTLS && MBEDTLS_ENABLE_HEAP
-	default y if MQTT_LIB && ESP_SPIRAM
+	default y if MQTT_LIB && SOC_FAMILY_ESPRESSIF_SPIRAM
 
 config MBEDTLS_PEM_PARSE_C
 	depends on MBEDTLS
@@ -333,11 +333,11 @@ config ZEPHCORE_COMPANION_SERIAL
 config ZEPHCORE_MQTT_CONNECTIONS
 	int "Concurrent MQTT upstreams"
 	depends on ZEPHCORE_ROLE_OBSERVER || ZEPHCORE_REPEATER_UPLINK
-	range 1 6 if ESP_SPIRAM && $(dt_chosen_reg_size_int,$(DT_CHOSEN_Z_SRAM)) >= 262144
-	range 1 2 if ESP_SPIRAM || $(dt_chosen_reg_size_int,$(DT_CHOSEN_Z_SRAM)) >= 262144
+	range 1 6 if SOC_FAMILY_ESPRESSIF_SPIRAM && $(dt_chosen_reg_size_int,$(DT_CHOSEN_Z_SRAM)) >= 262144
+	range 1 2 if SOC_FAMILY_ESPRESSIF_SPIRAM || $(dt_chosen_reg_size_int,$(DT_CHOSEN_Z_SRAM)) >= 262144
 	range 1 1
-	default 6 if ZEPHCORE_ROLE_OBSERVER && ESP_SPIRAM && $(dt_chosen_reg_size_int,$(DT_CHOSEN_Z_SRAM)) >= 262144
-	default 2 if ZEPHCORE_ROLE_OBSERVER && (ESP_SPIRAM || $(dt_chosen_reg_size_int,$(DT_CHOSEN_Z_SRAM)) >= 262144)
+	default 6 if ZEPHCORE_ROLE_OBSERVER && SOC_FAMILY_ESPRESSIF_SPIRAM && $(dt_chosen_reg_size_int,$(DT_CHOSEN_Z_SRAM)) >= 262144
+	default 2 if ZEPHCORE_ROLE_OBSERVER && (SOC_FAMILY_ESPRESSIF_SPIRAM || $(dt_chosen_reg_size_int,$(DT_CHOSEN_Z_SRAM)) >= 262144)
 	default 1
 	help
 	  Independent bounded publisher queues and worker stacks per broker.

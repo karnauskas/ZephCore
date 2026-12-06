@@ -12,7 +12,11 @@ def body(marker):
     while depth:
         depth += (source[end] == "{") - (source[end] == "}")
         end += 1
-    return source[start:end - 1]
+    text = source[start:end - 1].rstrip()
+    # A branch can end in a preprocessor line that belongs to the next branch.
+    while text.splitlines()[-1].lstrip().startswith("#"):
+        text = text[:text.rindex("\n")].rstrip()
+    return text + "\n"
 
 
 parts = []

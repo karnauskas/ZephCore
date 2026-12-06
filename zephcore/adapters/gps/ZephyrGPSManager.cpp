@@ -1,5 +1,4 @@
 #include <helpers/PowerBudget.h>
-#include <helpers/GpsPowerSchedule.h>
 /*
  * SPDX-License-Identifier: MIT
  * Zephyr GPS Manager - GNSS power management, fix acquisition, constellation config
@@ -140,6 +139,7 @@ static int64_t last_promote_ms = 0;
 
 /* Repeater acquire window — GPS only for time sync. The standby interval is
  * unified with companions via gps_wake_interval_ms (prefs.gps_interval). */
+#define GPS_REPEATER_SYNC_TIMEOUT_MS   (5 * 60 * 1000)           /* 5 minutes */
 
 /* The validated fix waiting for gps_process_event() to hand to gps_fix_cb on
  * the main thread. Under gps_mutex. */

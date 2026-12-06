@@ -12,5 +12,5 @@ for line in lines:
 		postimage.append(line[1:])
 text = ''.join(postimage)
 start = text.index('static inline int websocket_poll_offload(')
-end = text.index('#if !defined(CONFIG_NET_TEST)', start)
+end = text.index('static int websocket_ioctl_vmeth(', start)
 Path(sys.argv[2]).write_text(text[start:end])

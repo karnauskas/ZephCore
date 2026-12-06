@@ -20,7 +20,7 @@ bool handleForwardFilterCommand(ForwardFilters &switches, const char *command, c
 }
 }
 
-TEST(forward_filter_bounds, "UNIT-FILTER-001", "Forwarding filters cover payload routes path sizes and zero-hop boundaries") {
+TEST(forward_filter_bounds, "UNIT-FFILTER-001", "Forwarding filters cover payload routes path sizes and zero-hop boundaries") {
     NodePrefs prefs; initNodePrefs(&prefs);
     CHECK(!prefs.forward_filters.one_byte && prefs.forward_filters.data && !prefs.forward_filters.public_channel);
     mesh::Packet p{};
@@ -39,7 +39,7 @@ TEST(forward_filter_bounds, "UNIT-FILTER-001", "Forwarding filters cover payload
     CHECK(mac_test_calls == calls);
 }
 
-TEST(forward_filter_public, "UNIT-FILTER-002", "Public filtering verifies MACs without decrypting and preserves hash collisions") {
+TEST(forward_filter_public, "UNIT-FFILTER-002", "Public filtering verifies MACs without decrypting and preserves hash collisions") {
     ForwardFilters f{0,0,1}; mesh::Packet p{};
     p.payload[0] = 0x11;
     for (int type : {PAYLOAD_TYPE_GRP_TXT, PAYLOAD_TYPE_GRP_DATA})
@@ -71,7 +71,7 @@ TEST(forward_filter_public, "UNIT-FILTER-002", "Public filtering verifies MACs w
     CHECK(allowFilteredForward(&p, f)); CHECK(mac_test_calls == calls);
 }
 
-TEST(forward_filter_cli, "UNIT-FILTER-003", "Filter CLI responses persistence failures and invalid arguments preserve settings") {
+TEST(forward_filter_cli, "UNIT-FFILTER-003", "Filter CLI responses persistence failures and invalid arguments preserve settings") {
     ForwardFilters f{0,1,0}; char reply[96]; int saves = 0; bool persist = true;
     auto run = [&](const char *cmd) {
         return handleForwardFilterCommand(f, cmd, reply, sizeof(reply), [&]() { ++saves; return persist; });

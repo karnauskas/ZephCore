@@ -175,8 +175,8 @@ CLI defaults, JSON flag round-trips, permission checks, save failures,
 disabling during an attempt and toggling without replenishing attempt budgets,
 unavailable observations, unsigned uptime wrap where used, one episode's
 attempt bound, operation failure, recurrence and the distinction between local
-state restoration and observed activity. Add cases to `tests/catalog.json`
-and run `python3 tests/run.py run --profile quick`.
+state restoration and observed activity. Add a `TEST()` case in `tests/unit/`
+and run `python3 tests/run.py run`.
 
 Build every board touched and an additional board, covering each affected
 role and applicable radio capabilities. Report flash/RAM delta against a

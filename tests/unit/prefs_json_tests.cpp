@@ -24,6 +24,24 @@ public:
     int peek() override { return pos < data.size() ? (uint8_t)data[pos] : -1; }
 };
 
+// Legacy file bytes from the frozen layout tables, for "JSON-only field" checks
+// (the production encoders were removed with the codec's write path).
+size_t copyFile(const std::vector<uint8_t> &b, uint8_t *buf, size_t cap) {
+    if (cap < b.size()) return 0;
+    std::memcpy(buf, b.data(), b.size());
+    return b.size();
+}
+size_t companionPrefsEncode(const NodePrefs &p, uint8_t *buf, size_t cap) { return copyFile(companionFile(p), buf, cap); }
+size_t serverPrefsEncode(const NodePrefs &p, uint8_t *buf, size_t cap) { return copyFile(serverFile(p), buf, cap); }
+std::string companionBytes(const NodePrefs &p) {
+    std::vector<uint8_t> b = companionFile(p);
+    return std::string(b.begin(), b.end());
+}
+std::string serverBytes(const NodePrefs &p) {
+    std::vector<uint8_t> b = serverFile(p);
+    return std::string(b.begin(), b.end());
+}
+
 }  // namespace
 
 TEST(pjson_companion_roundtrip, "UNIT-PJSON-001", "Companion prefs survive prefs.json field for field") {

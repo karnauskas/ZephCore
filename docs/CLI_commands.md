@@ -662,7 +662,7 @@ their release-version format.
 | `get lon` | Stored longitude |
 | `get dutycycle` | Duty cycle as percentage (e.g. "50.0%") |
 | `get af` | Raw airtime factor value |
-| `get txdelay` | *(ZephCore)* Contention estimate (copies heard per forward) and the LBT slot window it sizes, e.g. `Removed - slots (est=4.2 win=10)`; starts `Removed -` so configurators omit this obsolete setting |
+| `get txdelay` | *(ZephCore)* Contention estimate (copies heard per forward) and the LBT slot window it sizes, e.g. `Removed - adaptive slots (est=4.2 win=10)`; starts `Removed -` so configurators omit this obsolete setting |
 | `get rxdelay` | *(deprecated)* Returns `Removed - adaptive (rxdelay deprecated)` without a value prefix |
 | `get direct.txdelay` | *(deprecated)* Returns `Removed - adaptive (direct.txdelay deprecated)` without a value prefix |
 | `get flood.max` | Max flood retransmit hops |

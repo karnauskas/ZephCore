@@ -978,7 +978,7 @@ bool CommonCLI::handleRadioCmd(uint32_t sender_timestamp, const char* command, c
 			snprintf(reply, CLI_REPLY_SIZE, "Removed - adaptive (rxdelay deprecated)");
 		} else if (memcmp(config, "txdelay", 7) == 0) {
 			float est = _callbacks->getContentionEstimate();
-			snprintf(reply, CLI_REPLY_SIZE, "Removed - slots (est=%.1f win=%u)",
+			snprintf(reply, CLI_REPLY_SIZE, "Removed - adaptive slots (est=%.1f win=%u)",
 				 (double)est, (unsigned)_callbacks->getLbtWindowSlots());
 		} else if (memcmp(config, "direct.txdelay", 14) == 0) {
 			snprintf(reply, CLI_REPLY_SIZE, "Removed - adaptive (direct.txdelay deprecated)");

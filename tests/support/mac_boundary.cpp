@@ -26,6 +26,9 @@ static int compute_hmac_truncated(const uint8_t *key, size_t key_len,
     return 0;
 }
 
+// A test that needs MAC checks to pass or fail regardless of the bytes sets this.
+int (*test_mac_then_decrypt)(const uint8_t*, uint8_t*, const uint8_t*, int) = nullptr;
+
 namespace mesh {
 #include "mac_validation.inc"
 }

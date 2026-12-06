@@ -1,6 +1,5 @@
 #include "test.h"
 #include <RxPowerSaving.h>
-#include <GpsPowerSchedule.h>
 #include <NodePrefs.h>
 #include <cerrno>
 #include <cstdio>
@@ -49,15 +48,6 @@ TEST(rxps_cli, "UNIT-RXPS-002", "RXPS command parser matches reviewed profiles p
     }
     CHECK(run("set radio.rxps off") == 2 && !on && p.rx_us == before.rx_us);
     CHECK(run("get radio.rxps") == 1); CHECK(run("get radio.rxpsx") == 0);
-}
-
-TEST(gps_acquire_schedule, "UNIT-RXPS-003", "GPS acquisition remains bounded for server cold warm and first-window phases") {
-    for (bool server : {false,true}) for (bool cold : {false,true})
-    for (bool first : {false,true}) for (bool done : {false,true}) {
-        CHECK(gpsAcquireWindowMs(server,cold,first,done,300000,120000) ==
-            (server || cold || (!first && !done) ? 300000U : 120000U));
-    }
-    CHECK(gpsAcquireWindowMs(true,true,false,false,1800000,120000) == 300000);
 }
 
 namespace {

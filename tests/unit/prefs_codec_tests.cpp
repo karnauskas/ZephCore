@@ -230,11 +230,9 @@ TEST(prefs_path_hash_mode, "UNIT-PREFS-014", "Path mode zero uses two-byte hashe
 			p.path_hash_mode = mode;
 			uint8_t expected = mode == 2 ? 2 : 1;
 			CHECK(p.pathHashMode() == expected && p.pathHashBytes() == expected + 1);
-			uint8_t bytes[SERVER_PREFS_SIZE];
-			size_t size = server ? serverPrefsEncode(p, bytes, sizeof(bytes)) : companionPrefsEncode(p, bytes, sizeof(bytes));
-			CHECK(size > 0);
-			if (server) serverPrefsDecode(loaded, bytes, size);
-			else companionPrefsDecode(loaded, bytes, size);
+			std::vector<uint8_t> bytes = server ? serverFile(p) : companionFile(p);
+			if (server) serverPrefsDecode(loaded, bytes.data(), bytes.size());
+			else companionPrefsDecode(loaded, bytes.data(), bytes.size());
 			CHECK(loaded.path_hash_mode == expected);
 		}
 	}

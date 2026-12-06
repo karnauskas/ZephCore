@@ -8,18 +8,105 @@ The MQTT reader returns until the next poll, but polling delegates only to
 the underlying socket, whose data has already been consumed. The connection
 then expires waiting for CONNACK. Authentication acceptance is separate.
 
-Report buffered bytes in both native and offloaded poll paths. Delegate to
-the underlying transport to preserve its event bookkeeping and errors. No
-application polling, additional retry, or timeout change is needed.
+Report buffered bytes in the typed poll_prepare/poll_update callbacks and
+in the offloaded poll path. Delegate to the underlying transport first to
+preserve its event bookkeeping and errors. No application polling,
+additional retry, or timeout change is needed.
 
 The full changed functions are retained as patch context so host tests can
 compile their postimage without a Zephyr checkout.
 
 diff --git a/subsys/net/lib/websocket/websocket.c b/subsys/net/lib/websocket/websocket.c
-index f08f0a77794..4f636799f28 100644
+index a5a42de..918e496 100644
 --- a/subsys/net/lib/websocket/websocket.c
 +++ b/subsys/net/lib/websocket/websocket.c
-@@ -529,36 +529,42 @@ static int websocket_close_vmeth(void *obj)
+@@ -443,258 +443,283 @@ int websocket_connect(int sock, struct websocket_request *wreq,
+ 	if (wreq->cb) {
+ 		ret = wreq->cb(fd, &req, user_data);
+ 		if (ret < 0) {
+ 			NET_DBG("[%p] Connection aborted (%d)", ctx, ret);
+ 			goto out;
+ 		}
+ 	}
+ 
+ 	NET_DBG("[%p] WS connection to peer established (fd %d)", ctx, fd);
+ 
+ 	/* We will re-use the temp buffer in receive function. If there were
+ 	 * any leftover data from HTTP headers processing, we need to reflect
+ 	 * this in the count variable.
+ 	 */
+ 	ctx->recv_buf.count = req.data_len;
+ 
+ 	/* Init parser FSM */
+ 	ctx->parser_state = WEBSOCKET_PARSER_STATE_OPCODE;
+ 
+ 	(void)sock_obj_core_alloc_find(ctx->real_sock, fd, NET_SOCK_STREAM);
+ 
+ 	return fd;
+ 
+ out:
+ 	if (fd >= 0) {
+ 		(void)zsock_close(fd);
+ 	}
+ 
+ 	websocket_context_unref(ctx);
+ 	return ret;
+ }
+ 
+ int websocket_disconnect(int ws_sock)
+ {
+ 	return zsock_close(ws_sock);
+ }
+ 
+ static int websocket_internal_disconnect(struct websocket_context *ctx)
+ {
+ 	int ret;
+ 
+ 	if (ctx == NULL) {
+ 		return -ENOENT;
+ 	}
+ 
+ 	NET_DBG("[%p] Disconnecting", ctx);
+ 
+ 	if (ctx->tx_broken) {
+ 		/* A CLOSE frame would land inside the torn frame */
+ 		ret = 0;
+ 	} else {
+ 		ret = websocket_send_msg(ctx->sock, NULL, 0, WEBSOCKET_OPCODE_CLOSE,
+ 					 ctx->is_client, true, SYS_FOREVER_MS);
+ 		if (ret < 0) {
+ 			NET_DBG("[%p] Failed to send close message (err %d).", ctx, ret);
+ 		}
+ 	}
+ 
+ 	(void)sock_obj_core_dealloc(ctx->sock);
+ 
+ 	websocket_context_unref(ctx);
+ 
+ 	return ret;
+ }
+ 
+ static int websocket_close_vmeth(void *obj)
+ {
+ 	struct websocket_context *ctx = obj;
+ 	int ret;
+ 
+ 	ret = websocket_internal_disconnect(ctx);
+ 	if (ret < 0) {
+ 		/* Ignore error if we are not connected */
+ 		if (ret != -ENOTCONN) {
+ 			NET_DBG("[%p] Cannot close (%d)", obj, ret);
+ 
+ 			errno = -ret;
+ 			return -1;
+ 		}
+ 
+ 		ret = 0;
+ 	}
+ 
+ 	return ret;
+ }
+ 
  static inline int websocket_poll_offload(struct zsock_pollfd *fds, int nfds,
  					 int timeout)
  {
@@ -29,6 +116,11 @@ index f08f0a77794..4f636799f28 100644
  	void *ctx;
  	int ret = 0;
  	int i;
+ 
+ 	if (nfds > CONFIG_ZVFS_POLL_MAX) {
+ 		errno = EINVAL;
+ 		return -1;
+ 	}
  
  	/* Overwrite websocket file descriptors with underlying ones. */
  	for (i = 0; i < nfds; i++) {
@@ -60,9 +152,8 @@ index f08f0a77794..4f636799f28 100644
  		goto exit;
  	}
  
- 	ret = zvfs_fdtable_call_ioctl(vtable, ctx, ZFD_IOCTL_POLL_OFFLOAD,
- 				   fds, nfds, timeout);
-@@ -566,8 +572,14 @@ static inline int websocket_poll_offload(struct zsock_pollfd *fds, int nfds,
+ 	ret = zvfs_fdtable_call_poll_offload(vtable, ctx, fds, nfds, timeout);
+ 
  exit:
  	/* Restore original fds. */
  	for (i = 0; i < nfds; i++) {
@@ -77,24 +168,67 @@ index f08f0a77794..4f636799f28 100644
  
  	return ret;
  }
-@@ -575,50 +587,69 @@ exit:
+ 
+ static int websocket_poll_prepare_vmeth(void *obj, struct zvfs_pollfd *pfd,
+ 					struct k_poll_event **pev, struct k_poll_event *pev_end)
+ {
+ 	struct websocket_context *ctx = obj;
+ 	const struct fd_op_vtable *vtable;
+ 	void *core_obj;
+ 
+ 	core_obj = zvfs_get_fd_obj_and_vtable(ctx->real_sock,
+ 					(const struct fd_op_vtable **)&vtable,
+ 					NULL);
+ 	if (core_obj == NULL) {
+ 		return -EBADF;
+ 	}
+ 
+-	return zvfs_fdtable_call_poll_prepare(vtable, core_obj, pfd, pev, pev_end);
++	int ret = zvfs_fdtable_call_poll_prepare(vtable, core_obj, pfd, pev, pev_end);
++
++	if ((pfd->events & ZSOCK_POLLIN) && ctx->recv_buf.count > 0 &&
++	    (ret == 0 || ret == -EALREADY)) {
++		return -EALREADY;
++	}
++	return ret;
+ }
+ 
+ static int websocket_poll_update_vmeth(void *obj, struct zvfs_pollfd *pfd,
+ 				       struct k_poll_event **pev)
+ {
+ 	struct websocket_context *ctx = obj;
+ 	const struct fd_op_vtable *vtable;
+ 	void *core_obj;
+ 
+ 	core_obj = zvfs_get_fd_obj_and_vtable(ctx->real_sock,
+ 					(const struct fd_op_vtable **)&vtable,
+ 					NULL);
+ 	if (core_obj == NULL) {
+ 		return -EBADF;
+ 	}
+ 
+-	return zvfs_fdtable_call_poll_update(vtable, core_obj, pfd, pev);
++	int ret = zvfs_fdtable_call_poll_update(vtable, core_obj, pfd, pev);
++
++	if ((pfd->events & ZSOCK_POLLIN) && ctx->recv_buf.count > 0 &&
++	    (ret == 0 || ret == -EAGAIN)) {
++		pfd->revents |= ZSOCK_POLLIN;
++		return 0;
++	}
++	return ret;
+ }
+ 
+ static int websocket_poll_offload_vmeth(void *obj, struct zvfs_pollfd *fds, int nfds, int timeout)
+ {
+ 	ARG_UNUSED(obj);
+ 	return websocket_poll_offload(fds, nfds, timeout);
+ }
+ 
  static int websocket_ioctl_vmeth(void *obj, unsigned int request, va_list args)
  {
  	struct websocket_context *ctx = obj;
  
  	switch (request) {
- 	case ZFD_IOCTL_POLL_OFFLOAD: {
- 		struct zsock_pollfd *fds;
- 		int nfds;
- 		int timeout;
- 
- 		fds = va_arg(args, struct zsock_pollfd *);
- 		nfds = va_arg(args, int);
- 		timeout = va_arg(args, int);
- 
- 		return websocket_poll_offload(fds, nfds, timeout);
- 	}
- 
  	case ZFD_IOCTL_SET_LOCK:
  		/* Ignore, don't want to overwrite underlying socket lock. */
  		return 0;
@@ -112,29 +246,8 @@ index f08f0a77794..4f636799f28 100644
  			return -1;
  		}
  
--		/* Pass the call to the core socket implementation. */
--		return vtable->ioctl(core_obj, request, args);
-+		struct zsock_pollfd *pfd = NULL;
-+		va_list copy;
-+		int ret;
-+
-+		if (request == ZFD_IOCTL_POLL_PREPARE || request == ZFD_IOCTL_POLL_UPDATE) {
-+			va_copy(copy, args);
-+			pfd = va_arg(copy, struct zsock_pollfd *);
-+			va_end(copy);
-+		}
-+
-+		ret = vtable->ioctl(core_obj, request, args);
-+		if (pfd != NULL && (pfd->events & ZSOCK_POLLIN) && ctx->recv_buf.count > 0) {
-+			if (request == ZFD_IOCTL_POLL_PREPARE && (ret == 0 || ret == -EALREADY)) {
-+				return -EALREADY;
-+			}
-+			if (request == ZFD_IOCTL_POLL_UPDATE && (ret == 0 || ret == -EAGAIN)) {
-+				pfd->revents |= ZSOCK_POLLIN;
-+				return 0;
-+			}
-+		}
-+		return ret;
+ 		/* Pass the call to the core socket implementation. */
+ 		return vtable->ioctl(core_obj, request, args);
  	}
  	}
  
@@ -149,3 +262,47 @@ index f08f0a77794..4f636799f28 100644
   * blocking and wait for it to become writable until the deadline. On
   * failure, *sent tells how much of the message the socket had accepted.
   */
+ static int sendmsg_all(int sock, const struct net_msghdr *message,
+ 			const k_timepoint_t req_end_timepoint, size_t *sent)
+ {
+ 	/* Like the socket layer, do not wait for buffers indefinitely. The
+ 	 * limit counts only an unbroken run of buffer shortages.
+ 	 */
+ 	k_timepoint_t bufs_end_timepoint = { 0 };
+ 	bool waiting_bufs = false;
+ 	int ret, i;
+ 	size_t offset = 0;
+ 	size_t total_len = 0;
+ 
+ 	for (i = 0; i < message->msg_iovlen; i++) {
+ 		total_len += message->msg_iov[i].iov_len;
+ 	}
+ 
+ 	*sent = 0;
+ 
+ 	while (offset < total_len) {
+ 		ret = zsock_sendmsg(sock, message, ZSOCK_MSG_DONTWAIT);
+ 
+ 		if (ret < 0 && errno == ENOBUFS) {
+ 			/* Short of buffers rather than of window: writability
+ 			 * does not track that, so back off and try again.
+ 			 */
+ 			k_timeout_t left = sys_timepoint_timeout(req_end_timepoint);
+ 
+ 			if (K_TIMEOUT_EQ(left, K_NO_WAIT)) {
+ 				return -ETIMEDOUT;
+ 			}
+ 
+ 			if (!waiting_bufs) {
+ 				waiting_bufs = true;
+ 				bufs_end_timepoint = sys_timepoint_calc(
+ 					K_MSEC(CONFIG_NET_SOCKET_MAX_SEND_WAIT));
+ 			} else if (sys_timepoint_expired(bufs_end_timepoint)) {
+ 				return -ENOMEM;
+ 			}
+ 
+ 			if (K_TIMEOUT_EQ(left, K_FOREVER) ||
+ 			    left.ticks > NO_BUFS_RETRY.ticks) {
+ 				left = NO_BUFS_RETRY;
+ 			}
+ 

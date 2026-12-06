@@ -119,17 +119,13 @@ bool ForwarderSide::holdTxForOtherRadio(uint32_t now)
 					    &_peer_hold_start);
 }
 
-void ForwarderSide::savePrefs()
+bool ForwarderSide::savePrefs()
 {
 	RepeaterDataStore* store = getStore();
-	if (store) {
-		if (_side == SIDE_A) {
-			store->savePrefs(*getNodePrefs());
-		} else {
-			store->saveSidePrefs(*getNodePrefs());
-		}
-	}
+	bool saved = store && (_side == SIDE_A ? store->savePrefs(*getNodePrefs())
+					       : store->saveSidePrefs(*getNodePrefs()));
 	if (_peer) _peer->takeSharedPrefs(*getNodePrefs());
+	return saved;
 }
 
 void ForwarderSide::takeSharedPrefs(const NodePrefs& from)
