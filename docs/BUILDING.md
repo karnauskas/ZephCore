@@ -111,7 +111,8 @@ own, so a local build of the same board and role is the same firmware.
 
 The ProMicro boards (`promicro_sx1262`, `promicro_lr2021`) default to the `adafruit_nrfutil` runner, a
 ZephCore runner registered in `zephcore/zephyr/module.yml`. `west flash -d build` sends a 1200-baud touch
-to the firmware's serial port, waits up to 10 s for the bootloader's serial port and runs
+to the firmware's serial port, waits up to 10 s for the bootloader's serial port and for the bootloader to
+acknowledge one discarded probe packet (out of sequence, so nothing is erased), then runs
 `adafruit-nrfutil dfu serial` with `build/zephyr/zephyr.zip`; no UF2 drive is mounted. It needs
 `adafruit-nrfutil` on the path at build time (for the `.zip`) and at flash time. It picks the only ZephCore
 (USB VID `0x2fe3`) port, or the only Adafruit bootloader (VID `0x239a`) port when the board is already in

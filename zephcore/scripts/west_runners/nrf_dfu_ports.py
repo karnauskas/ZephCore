@@ -10,6 +10,16 @@ port has gone away (Linux ttyACM reuse).
 ZEPHCORE_VID = 0x2FE3
 ADAFRUIT_VID = 0x239A
 
+# One SLIP-framed HCI packet with sequence number 5 and an unknown DFU opcode.
+# The bootloader acknowledges every well-formed packet on receipt; one out of
+# sequence is discarded, and an unknown opcode is ignored, so nothing is erased.
+PROBE = bytes.fromhex("c0f54e00bdffff0000ed50c0")
+
+
+def is_ack(data):
+	"""True when data holds a complete SLIP frame (two 0xC0 delimiters)."""
+	return data.count(0xC0) >= 2
+
 
 def select_start_port(ports, requested=None):
 	"""Return (device, in_bootloader) to start from, or raise ValueError."""

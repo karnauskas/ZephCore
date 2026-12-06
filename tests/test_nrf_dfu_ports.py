@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "zephcore/scripts/west_runners"))
-from nrf_dfu_ports import ADAFRUIT_VID, ZEPHCORE_VID, bootloader_port, select_start_port  # noqa: E402
+from nrf_dfu_ports import ADAFRUIT_VID, PROBE, ZEPHCORE_VID, bootloader_port, is_ack, select_start_port  # noqa: E402
 
 
 class StartPortTest(unittest.TestCase):
@@ -46,6 +46,23 @@ class BootloaderPortTest(unittest.TestCase):
         now = {"x": None, "y": ADAFRUIT_VID}
         self.assertEqual(bootloader_port(before, now, "a", True), "y")
         self.assertIsNone(bootloader_port(before, {"x": None, "z": None}, "a", True))
+
+
+class ProbeTest(unittest.TestCase):
+    def test_ack_frames(self):
+        # Two acknowledgements captured from an OTAFIX 0.9.2 bootloader answering PROBE.
+        self.assertTrue(is_ack(bytes.fromhex("c0200000e0c0c0200000e0c0")))
+        self.assertTrue(is_ack(bytes.fromhex("c0200000e0c0")))
+        self.assertFalse(is_ack(b""))
+        self.assertFalse(is_ack(bytes.fromhex("c02000")))
+
+    def test_probe_is_one_out_of_sequence_hci_packet(self):
+        self.assertEqual(PROBE[0], 0xC0)
+        self.assertEqual(PROBE[-1], 0xC0)
+        self.assertEqual(PROBE.count(0xC0), 2)
+        self.assertEqual(PROBE[1] & 0x07, 5)       # sequence number
+        self.assertEqual(PROBE[1] & 0xC0, 0xC0)    # data integrity + reliable
+        self.assertEqual(PROBE[2] & 0x0F, 14)      # vendor-specific packet type
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ from pathlib import Path
 from runners.core import RunnerCaps, ZephyrBinaryRunner
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from nrf_dfu_ports import bootloader_port, select_start_port  # noqa: E402
+from nrf_dfu_ports import PROBE, bootloader_port, is_ack, select_start_port  # noqa: E402
 
 try:
 	import serial
@@ -68,6 +68,23 @@ class AdafruitNrfutilBinaryRunner(ZephyrBinaryRunner):
 		except (serial.SerialException, OSError):
 			pass  # the device may reset before the port closes
 
+	def _wait_answer(self, device, deadline):
+		"""Wait until the bootloader acknowledges PROBE, or the deadline."""
+		while time.monotonic() < deadline:
+			try:
+				with serial.Serial(device, self.baud, timeout=0.2) as s:
+					s.write(PROBE)
+					data = b''
+					until = time.monotonic() + 1.0
+					while time.monotonic() < until and not is_ack(data):
+						data += s.read(16)
+					if is_ack(data):
+						return True
+			except serial.SerialException:
+				pass  # enumerated but not yet openable
+			time.sleep(0.25)
+		return False
+
 	def _enter_bootloader(self):
 		ports = _ports()
 		try:
@@ -100,5 +117,8 @@ class AdafruitNrfutilBinaryRunner(ZephyrBinaryRunner):
 			raise RuntimeError(f'{package} not found: install adafruit-nrfutil and '
 					   'rebuild with --pristine to generate the DFU package')
 		device = self._enter_bootloader()
+		if not self._wait_answer(device, time.monotonic() + self.wait):
+			raise RuntimeError(f'bootloader on {device} does not answer DFU packets: close any '
+					   'program using the port, double-tap reset and run west flash again')
 		self.check_call([nrfutil, 'dfu', 'serial', '--package', str(package),
 				 '-p', device, '-b', str(self.baud), '--singlebank'])
