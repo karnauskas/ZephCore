@@ -1,4 +1,4 @@
-# 0014: Validate radio startup and retain a last-known-good modem configuration
+# 0018: Validate radio startup and retain a last-known-good modem configuration
 
 ## Status
 

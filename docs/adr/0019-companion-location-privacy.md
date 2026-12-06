@@ -1,4 +1,4 @@
-# 0015: Companion location privacy before packet construction
+# 0019: Companion location privacy before packet construction
 
 Status: Accepted
 

@@ -61,7 +61,7 @@ unsupported until an explicit interface decision is made. The flags and status c
 | Radio remains outside both RX and TX beyond the stall threshold | `Dispatcher::maintenanceLoop()` raises `ERR_EVENT_STARTRX_TIMEOUT` | Diagnostic evidence only; no new recovery is authorized by this proposal |
 
 Startup details and outstanding hardware acceptance are in
-[ADR 0014](adr/0014-radio-startup-recovery.md) and
+[ADR 0018](adr/0018-radio-startup-recovery.md) and
 [Milestone 1](MILESTONE_1_RECOVERY.md). Driver-owned parked-RX and RX-latch
 bounds remain in those drivers; a higher layer must not duplicate them.
 
@@ -201,4 +201,4 @@ Against the same-board/role HEAD baseline, the ProMicro repeater grows from
 269,244 to 271,000 bytes of flash (+1,756 B) and 84,316 to 84,380 bytes of RAM
 (+64 B). This is the combined observation-foundation delta, including flags
 and voltage acquisition/status; it is not a per-feature attribution. Other
-roles were not paired with baselines. See [ADR 0017](adr/0017-recovery-and-power-observations.md).
+roles were not paired with baselines. See [ADR 0021](adr/0021-recovery-and-power-observations.md).

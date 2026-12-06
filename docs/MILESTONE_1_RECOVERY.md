@@ -14,7 +14,7 @@
 - Safe configuration rollback: restore only a validated, different modem
   snapshot that previously completed startup. No factory reset or identity loss.
 
-The implementation and limits are in [ADR 0014](adr/0014-radio-startup-recovery.md).
+The implementation and limits are in [ADR 0018](adr/0018-radio-startup-recovery.md).
 The milestone is not field-verified until the hardware checks below pass.
 
 The proposed next step is [fault recognition and recovery outcome

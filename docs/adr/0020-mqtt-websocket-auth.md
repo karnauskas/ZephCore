@@ -1,7 +1,7 @@
-# ADR 0016 — MQTT WebSockets and node identity authentication
+# ADR 0020 — MQTT WebSockets and node identity authentication
 
 Status: accepted (2026-10-23); transport/authentication scope and the single-broker
-restriction superseded by [ADR 0019](0019-observer-mqtt-slots.md).
+restriction superseded by [ADR 0023](0023-observer-mqtt-slots.md).
 
 ## Decision
 

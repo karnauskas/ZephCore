@@ -925,7 +925,7 @@ stationary location reply may be omitted after an advertisement or export.
 The engine does not rotate identity keys, inspect chat/raw payloads, recall
 app-cached exports or hide the true position from the local UI/device-info API.
 An old GPS fix cannot detect a new zone entry. See
-[ADR 0015](adr/0015-companion-location-privacy.md) for the full limits.
+[ADR 0019](adr/0019-companion-location-privacy.md) for the full limits.
 
 ### Pingbot (companion and repeater)
 
@@ -1125,7 +1125,7 @@ including `data off`, survive upgrades. Missing values use the defaults above.
 These three switches are part of the single forwarding filter described next:
 `filter off` stops them too, `filter dryrun on` makes them count instead of drop,
 `filter reset` restores their defaults, and `filter stats 1byte|data|public`
-reports their drops ([ADR 0024](adr/0024-unified-forwarding-filter.md)).
+reports their drops ([ADR 0028](adr/0028-unified-forwarding-filter.md)).
 
 Public-channel filtering checks hash `0x11` and the published channel key's
 two-byte MAC without decrypting the message. A matching hash alone is not blocked;
@@ -1308,7 +1308,7 @@ and active TX cannot be cancelled. Dry-run records a pending copy once and keeps
 it queued. `filter stats air` separates estimated saved airtime from dry-run
 projections; it does not claim receiver time or measured network-wide savings.
 
-See [ADR 0023](adr/0023-packet-filter-abuse-controls.md) for the reviewed source,
+See [ADR 0027](adr/0027-packet-filter-abuse-controls.md) for the reviewed source,
 policy differences and limits. These controls have host/build validation;
 flow thresholds and radio behavior have not been verified on hardware.
 

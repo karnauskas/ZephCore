@@ -1,4 +1,4 @@
-# 0017: Opt-in recovery and power observations before automatic policy
+# 0021: Opt-in recovery and power observations before automatic policy
 
 ## Status
 
@@ -43,7 +43,7 @@ prediction is made. Keep the summaries in RAM and provide an explicit reset.
 Store `winter.auto` as permission for future validated control, while returning
 `action=unsupported` and leaving scheduling unchanged in this implementation.
 Automatic policy requires a subsequent evidence-backed decision. This retains
-ADR 0013's reserve policy and all compatibility invariants.
+ADR 0017's reserve policy and all compatibility invariants.
 
 Publish the observer's existing dispatcher TX/RX airtime counters in status.
 RX airtime describes accumulated estimated packet duration, not channel

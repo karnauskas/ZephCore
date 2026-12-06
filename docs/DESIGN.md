@@ -309,7 +309,7 @@ timeout, so noise-floor sampling runs even without packet arrivals. Repeater and
 - GPS: duty-cycled; holds the SoC light-sleep lock only while acquiring.
 - RX power-saving profiles/manual windows keep the catch and packet-completion bounds in ADR 0006.
   Requested settings and effective RX mode are separate; invalid timing or an arm error leaves continuous RX.
-  Configuration changes wait for an in-flight packet/TX to finish. See ADR 0021.
+  Configuration changes wait for an in-flight packet/TX to finish. See ADR 0025.
 - Capable ESP32 room-server boards use the same light-sleep policy and interrupt wake path as repeaters.
 - ESP32 companions on boards that declare it can light-sleep after `powersaving on` (off by default): never
   while a USB host is attached, the display is on or a BLE link is not yet encrypted.

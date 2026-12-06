@@ -234,4 +234,4 @@ is implemented speculatively by this proposal.
 Builds, host results and the combined ProMicro repeater flash/RAM delta are
 recorded in [Digital Immune System](DIGITAL_IMMUNE_SYSTEM.md#observation-foundation-verification-2026-10-26).
 No solar installation was measured and no seasonal or energy-saving claim is
-made. The observation-stage decision is [ADR 0017](adr/0017-recovery-and-power-observations.md).
+made. The observation-stage decision is [ADR 0021](adr/0021-recovery-and-power-observations.md).

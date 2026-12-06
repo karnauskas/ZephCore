@@ -1,4 +1,4 @@
-# 0013: Opt-in adaptive power budget
+# 0017: Opt-in adaptive power budget
 
 ## Status
 

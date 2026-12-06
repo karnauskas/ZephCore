@@ -1,4 +1,4 @@
-# ADR 0021 — Power-saving controls and guarded RX profiles
+# ADR 0025 — Power-saving controls and guarded RX profiles
 
 Status: Accepted, 2026-11-20. Extends ADR 0006 without relaxing its timing bounds.
 

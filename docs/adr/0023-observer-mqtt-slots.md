@@ -1,9 +1,9 @@
-# ADR 0019 — Resource-bounded observer MQTT slots and presets
+# ADR 0023 — Resource-bounded observer MQTT slots and presets
 
-Status: accepted (2026-11-20). Supersedes ADR 0016's single-broker, root-WebSocket-only
+Status: accepted (2026-11-20). Supersedes ADR 0020's single-broker, root-WebSocket-only
 and identity-auth-only restrictions; its signed-token encoding remains unchanged.
 Capacity detection, the slot count and TLS budget are amended by
-[ADR 0022](0022-six-mqtt-slots.md).
+[ADR 0026](0026-six-mqtt-slots.md).
 
 ## Context
 
@@ -66,7 +66,7 @@ PSRAM and the existing repeater uplink composition.
 Observer builds against HEAD `e29a71d`, using the same toolchain and board configuration.
 Values are bytes from the linker region report; DRAM0 is one region, not total RAM.
 The slot labels below were corrected after finding the malformed SRAM query in
-ADR 0022: the original V3 and V4 builds actually selected one and two slots,
+ADR 0026: the original V3 and V4 builds actually selected one and two slots,
 respectively. The earlier two/five labels were incorrect; the measured byte
 deltas are retained as historical observations.
 

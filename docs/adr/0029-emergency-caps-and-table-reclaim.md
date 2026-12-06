@@ -1,10 +1,10 @@
-# 0025: Emergency type caps and one-off source reclaim
+# 0029: Emergency type caps and one-off source reclaim
 
-Status: Accepted, 2026-11-28. Amends ADR 0023.
+Status: Accepted, 2026-11-28. Amends ADR 0027.
 
 ## Context
 
-ADR 0023 rate-limits each observable source or request pair independently, so one
+ADR 0027 rate-limits each observable source or request pair independently, so one
 busy source cannot spend another's budget. Two gaps remained, both reachable by
 anyone who can transmit:
 

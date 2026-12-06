@@ -765,7 +765,7 @@ sleep.
 `helpers/LoRaConfig.h` seeds new preferences with the EU/UK (Narrow) preset;
 saved radio settings are retained. Path mode setters and preference loading normalize
 `0` to `1`. The CLI and companion app report the effective mode. Forwarded
-packets continue to use their encoded path width. See [ADR 0018](adr/0018-lithuania-radio-defaults.md).
+packets continue to use their encoded path width. See [ADR 0022](adr/0022-lithuania-radio-defaults.md).
 
 ---
 
@@ -883,7 +883,7 @@ authenticated BLE can configure it; TCP and LoRa cannot. Local-only packet gener
 tags let the dispatcher reject queued location after a policy change or zone entry,
 and recheck blackouts before TX. Chat and opaque app payloads remain available;
 identity keys, local device-info coordinates and forwarded traffic are unchanged.
-See [ADR 0015](adr/0015-companion-location-privacy.md) for bounds and privacy limits.
+See [ADR 0019](adr/0019-companion-location-privacy.md) for bounds and privacy limits.
 
 Handles the binary BLE protocol with ~50 command opcodes. Key features:
 - **Offline queue**: circular buffer with peek/confirm pattern (survives BLE drops); `CONFIG_ZEPHCORE_OFFLINE_QUEUE_SIZE`, default 256 frames (lowered on RAM-bound boards)
@@ -1059,7 +1059,7 @@ reads are separate and stay current. GPS always-on mode stays always on.
 
 The fixed cache costs 704 bytes for 16 sensor slots when sensor support is built;
 the singleton and preference alignment add a small fixed cost. No heap is used.
-See [ADR 0013](adr/0013-adaptive-power-budget.md).
+See [ADR 0017](adr/0017-adaptive-power-budget.md).
 
 ### 6.2.2 Power-saving profile controls
 
@@ -1076,7 +1076,7 @@ RX enable switch and binary codec layouts are unchanged.
 Room servers on boards declaring light-sleep capability now share the repeater
 PM composition. MCU idle, interrupt wake, transport/peripheral locks, static
 ESP32 80 MHz operation and BLE connection/security policy remain as before.
-See [ADR 0021](adr/0021-power-saving-controls.md) for reference revisions, source
+See [ADR 0025](adr/0025-power-saving-controls.md) for reference revisions, source
 differences, timing units and unverified hardware limits.
 
 
@@ -1103,7 +1103,7 @@ off-grid forwarding and called once at the end of each role's `allowPacketForwar
 hook when `CONFIG_ZEPHCORE_PACKET_FILTER` is enabled. It evaluates the SaveMeshcore
 switches (every route, no ACL exemption), then the flood rules, through one drop
 path and one command handler. `zc.packet_filter.on` is the master switch (default
-on) and `dryrun` covers every rule ([ADR 0024](adr/0024-unified-forwarding-filter.md)). The same build flag controls all
+on) and `dryrun` covers every rule ([ADR 0028](adr/0028-unified-forwarding-filter.md)). The same build flag controls all
 forwarding filters, their CLI dispatch and help entries. Disabled builds retain
 the three JSON switch values without applying them. `1byte` (default off)
 blocks one-byte-hash floods after at least one hop; `data` (default on) blocks
@@ -1121,7 +1121,7 @@ Three preference bytes in `NodePrefs` persist under `zc.filter_1byte`,
 values survive upgrades, and legacy binary codecs are unchanged. `CommonCLI`
 exposes `filter` commands for repeater and companion, using their existing remote
 authorization. Changed settings save immediately and roll back on save failure.
-No packet-path heap allocation is added. See [ADR 0020](adr/0020-forwarding-filters.md).
+No packet-path heap allocation is added. See [ADR 0024](adr/0024-forwarding-filters.md).
 
 The flood rules live in the same `helpers/PacketFilter.*`, shared by repeater and
 opt-in off-grid companion. `CONFIG_ZEPHCORE_PACKET_FILTER` defaults on for
@@ -1153,7 +1153,7 @@ marks each pending copy once without freeing it. Cancellation finalizes contenti
 tracking and accounts estimated airtime without charging an actual TX. No heap,
 new timer, polling loop or Zephyr source modification is required.
 
-See [ADR 0023](adr/0023-packet-filter-abuse-controls.md) and the
+See [ADR 0027](adr/0027-packet-filter-abuse-controls.md) and the
 [advanced filter CLI](CLI_commands.md#advanced-forwarding-and-abuse-filters) for
 first-failure ordering, bounds, defaults, attribution and capacity limitations.
 
@@ -1259,14 +1259,14 @@ The chosen-SRAM query uses `$(DT_CHOSEN_Z_SRAM)` so the comma in `zephyr,sram`
 remains part of one Kconfig function argument. CI checks the resolved 1/2/6
 budgets, including the XIAO ESP32-S3's six slots. Six slot settings are always
 preserved in JSON, independent of the active budget; a new sixth slot defaults
-to `none`. See [ADR 0022](adr/0022-six-mqtt-slots.md).
+to `none`. See [ADR 0026](adr/0026-six-mqtt-slots.md).
 
 Portable network settings and preset/CLI logic live in `helpers/UplinkConfig.h`
 and `helpers/MqttConfig.*`. Network settings are JSON-only under `zc.uplink`. The legacy 404-byte `obs_creds`
 prefix is read for migration, never rewritten; saved JSON takes precedence.
 The runtime `NodePrefs` binding adds one pointer without changing legacy codecs.
 Fresh observers use `analyzer-us` and `analyzer-eu`; migrated primary settings
-become a custom WS/WSS slot. See [ADR 0019](adr/0019-observer-mqtt-slots.md).
+become a custom WS/WSS slot. See [ADR 0023](adr/0023-observer-mqtt-slots.md).
 
 The observer and the repeater uplink publish the same status JSON (`helpers/MeshcoreJson.h`): `stats` carries `battery_mv`, `uptime_secs`, `debug_flags`, `queue_len`, `noise_floor`, `tx_air_secs`, `rx_air_secs`, `recv_errors`, `packets_recv` and `packets_sent`; `repeat` is top-level. CoreScope derives airtime percentages and the receive-error rate from the deltas of these counters.
 
@@ -1561,7 +1561,7 @@ starts at `CONFIG_ZEPHCORE_LED_DEFAULT_BRIGHTNESS` (100; `sensecap_solar` 10).
   the station: up at CONNACK, down when the session ends for any reason. Keepalive: PINGREQ once a quarter of
   configured keepalive is left, so a broker that enforces it without grace does not close an idle
   session. Each broker has its own worker, eight-message queue and 1024-byte TX buffer;
-  failures and configuration changes are isolated by slot (ADR 0019).
+  failures and configuration changes are isolated by slot (ADR 0023).
   TCP, TLS, WS and WSS use the selected preset's endpoint, authentication, topic and retain policy.
   Identity tokens use username `v1_<UPPERCASE_PUBLIC_KEY>`, base64url header/claims and
   hex Ed25519 signatures. Token lifetime follows the preset; migrated custom connections retain
@@ -2118,7 +2118,7 @@ counts as an incomplete start. A valid but wrong network channel can pass the
 startup check; there is no traffic-based rollback. Recovery operates on startup,
 not every live configuration change. KISS uses shared startup checks but does
 not persist node preferences, so it has no durable rollback snapshot. No new
-hardware watchdog or reset loop is added. See [ADR 0014](adr/0014-radio-startup-recovery.md).
+hardware watchdog or reset loop is added. See [ADR 0018](adr/0018-radio-startup-recovery.md).
 
 ### 15.1 Named watchdogs
 

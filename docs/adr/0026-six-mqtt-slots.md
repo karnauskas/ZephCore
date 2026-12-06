@@ -1,6 +1,6 @@
-# ADR 0022 — Correct MQTT capacity detection and support six PSRAM slots
+# ADR 0026 — Correct MQTT capacity detection and support six PSRAM slots
 
-Status: Accepted, 2026-11-21. Amends ADR 0019's capacity and TLS budgets.
+Status: Accepted, 2026-11-21. Amends ADR 0023's capacity and TLS budgets.
 
 ## Context
 
@@ -9,7 +9,7 @@ XIAO ESP32-S3 observers exposed only two collectors despite 8 MB PSRAM and
 `$(dt_chosen_reg_size_int,zephyr,sram)` split the chosen property at its comma,
 looked up `zephyr`, and returned zero. PSRAM builds therefore selected the
 two-slot fallback, while non-PSRAM builds selected one. Previous build reports
-incorrectly labeled these as five and two slots; ADR 0019's historical table
+incorrectly labeled these as five and two slots; ADR 0023's historical table
 is corrected accordingly.
 
 The same reviewed reference revision,

@@ -1,10 +1,10 @@
-# 0024: One forwarding filter with a master switch
+# 0028: One forwarding filter with a master switch
 
-Status: Accepted, 2026-11-28. Amends ADR 0020 and ADR 0023.
+Status: Accepted, 2026-11-28. Amends ADR 0024 and ADR 0027.
 
 ## Context
 
-ADR 0020 added the SaveMeshcore switches (`1byte`, `data`, `public`) and ADR 0023
+ADR 0024 added the SaveMeshcore switches (`1byte`, `data`, `public`) and ADR 0027
 added the Dutch-MeshCore rules as a separate engine. The two did not share
 controls: `filter off`, `filter dryrun` and `filter reset` reached only the newer
 rules, the switches had no drop counters, and two command handlers split the
