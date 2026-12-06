@@ -1,0 +1,3 @@
+name: zephcore
+runners:
+  - file: scripts/west_runners/adafruit_nrfutil.py

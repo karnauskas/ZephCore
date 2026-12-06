@@ -120,12 +120,16 @@ state.
   Such slots are now skipped everywhere a contact is looked up (from upstream MeshCore).
 - **Repeater and room server duplicate counters stop at 65535** in the stats the app shows, instead
   of starting again from 0 on a busy node (from upstream MeshCore).
+- **ProMicro boards flash over serial DFU.** For a source build of `promicro_sx1262` or
+  `promicro_lr2021`, `west flash` now puts the board into its bootloader with a 1200-baud touch and
+  sends the update with `adafruit-nrfutil`, without mounting the UF2 drive. A board already in DFU
+  mode is found too. `west flash -r uf2` keeps the old drag-and-drop route.
 
 - **Zephyr updated to a newer main.** The base system moves forward by about 1,100 upstream commits, including Bluetooth host fixes. Nothing changes in how the nodes are used.
 
 ## Compact ping replies
 
-Public `!ping` replies now use `Pong @[Alice] -97(good)/-0.25(fair) ABCD,1234`
+Public `!ping` replies now use `@[Alice] Pong -97(good)/-0.25(fair) ABCD,1234`
 after the normal sender prefix. RSSI/SNR have short quality hints, hop IDs have
 no labels or counts, and direct replies omit IDs.
 

@@ -108,10 +108,17 @@ own, so a local build of the same board and role is the same firmware.
 | STM32WL | `west flash` over SWD / ST-Link | No BLE or USB device: companion protocol and CLI run on USART1 |
 | Native Linux | Copy the binary to the SBC | See [LINUX_NATIVE.md](LINUX_NATIVE.md) |
 
-ProMicro SX1262 defaults to the UF2 runner. Enter the bootloader with `start dfu`
-or a double-tap of reset, mount its UF2 drive, then run `west flash -d build`.
-The runner copies the UF2 image; it does not enter the bootloader automatically.
-Existing builds need a pristine rebuild to pick up the runner configuration.
+The ProMicro boards (`promicro_sx1262`, `promicro_lr2021`) default to the `adafruit_nrfutil` runner, a
+ZephCore runner registered in `zephcore/zephyr/module.yml`. `west flash -d build` sends a 1200-baud touch
+to the firmware's serial port, waits up to 10 s for the bootloader's serial port and runs
+`adafruit-nrfutil dfu serial` with `build/zephyr/zephyr.zip`; no UF2 drive is mounted. It needs
+`adafruit-nrfutil` on the path at build time (for the `.zip`) and at flash time. It picks the only ZephCore
+(USB VID `0x2fe3`) port, or the only Adafruit bootloader (VID `0x239a`) port when the board is already in
+DFU mode (`start dfu` or a double-tap of reset). With several boards attached, name the firmware or
+bootloader port: `west flash -d build -- --port /dev/ttyACM0`. Close any serial monitor on the port
+first. `--baud` (default 115200) and `--wait` (seconds) are also accepted. `west flash -r uf2` still copies
+the UF2 image to a mounted drive. Existing builds need a pristine rebuild to pick up the runner
+configuration.
 
 Released ESP32 images are always MCUboot `-merged.bin`, written at offset 0. Heltec V3 and the classic
 ESP32 boards have their console and CLI on `uart0` (the USB-UART port).

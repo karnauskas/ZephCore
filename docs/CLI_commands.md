@@ -849,10 +849,10 @@ In public `#test`, send `!ping` for an unnamed bot or `!ping @foo` for a bot nam
 using a saved channel slot and replies, for example:
 
 ```text
-MyNode: Pong @[Alice] -97(good)/-0.25(fair) ABCD,1234
+MyNode: @[Alice] Pong -97(good)/-0.25(fair) ABCD,1234
 ```
 
-The message body is `Pong @[Alice] -97(good)/-0.25(fair) ABCD,1234`;
+The message body is `@[Alice] Pong -97(good)/-0.25(fair) ABCD,1234`;
 `MyNode: ` is the normal channel sender prefix. The numbers are last-link
 RSSI in dBm and SNR in dB, respectively. Labels use the following qualitative scale:
 
