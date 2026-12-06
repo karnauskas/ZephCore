@@ -791,7 +791,7 @@ bare `!ping` with an empty nickname or `!ping @name` with an exact, case-sensiti
 match to the configured nickname. `zc.pingbot_nick` is JSON-only and defaults empty. Configured companion channels continue to reach the app.
 Only group text floods trigger a reply; normal mesh deduplication and the TX
 queue/duty-cycle rules apply. Work runs on the mesh thread without heap allocation.
-The response body is `Pong @[name] RSSI(label)/SNR(label)` followed by bare,
+The response body is `@[name] Pong RSSI(label)/SNR(label)` followed by bare,
 comma-separated repeater path ID prefixes in reception order. Sender names are
 bounded to 31 bytes; the responder retains the normal channel sender prefix.
 RSSI is in dBm and SNR in dB. Qualitative hints use `excellent`, `good`, `fair`,

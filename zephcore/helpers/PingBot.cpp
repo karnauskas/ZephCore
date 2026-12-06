@@ -63,8 +63,8 @@ size_t pingbotReply(bool enabled, const mesh::GroupChannel& channel, const mesh:
 	int snr = static_cast<int>(packet.getSNR() * 4);
 	unsigned magnitude = snr < 0 ? -snr : snr;
 	size_t used = snprintf(reply, max_text + 1,
-		"%.31s: Pong%s%.*s%s %d(%s)/%s%u.%02u(%s)%s",
-		name, sender_len ? " @[" : "", sender_len, sender, sender_len ? "]" : "",
+		"%.31s: %s%.*s%sPong %d(%s)/%s%u.%02u(%s)%s",
+		name, sender_len ? "@[" : "", sender_len, sender, sender_len ? "] " : "",
 		rssi, rssiQuality(rssi), snr < 0 ? "-" : "", magnitude / 4,
 		(magnitude % 4) * 25, snrQuality(snr / 4.0),
 		packet.getPathHashCount() ? " " : "");

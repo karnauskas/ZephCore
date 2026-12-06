@@ -72,7 +72,7 @@ TEST(pingbot_match, "UNIT-PINGBOT-001", "Pingbot matches only enabled test chann
 	Ping p;
 	CHECK(p.run(false) == 0);
 	CHECK(p.run() == 5 + p.text().size());
-	CHECK(p.text() == "Node: Pong @[Alice] -97(good)/-0.25(fair) ABCD,1234");
+	CHECK(p.text() == "Node: @[Alice] Pong -97(good)/-0.25(fair) ABCD,1234");
 	const struct { int rssi; int snr; const char *labels; } levels[] = {
 		{ -70, 40, "-70(excellent)/10.00(excellent)" },
 		{ -71, 39, "-71(good)/9.75(good)" },
@@ -86,7 +86,7 @@ TEST(pingbot_match, "UNIT-PINGBOT-001", "Pingbot matches only enabled test chann
 	for (const auto& level : levels) {
 		p.packet._snr = level.snr;
 		CHECK(pingbotReply(true, pingbotChannel(), p.packet, p.data, 32, level.rssi, "Node", 1234, p.reply) > 0);
-		CHECK(p.text() == std::string("Node: Pong @[Alice] ") + level.labels + " ABCD,1234");
+		CHECK(p.text() == std::string("Node: @[Alice] Pong ") + level.labels + " ABCD,1234");
 	}
 	uint32_t timestamp;
 	memcpy(&timestamp, p.reply, 4);
@@ -109,7 +109,7 @@ TEST(pingbot_match, "UNIT-PINGBOT-001", "Pingbot matches only enabled test chann
 TEST(pingbot_paths, "UNIT-PINGBOT-002", "Pingbot formats hop widths zero hops and bounded truncated paths") {
 	Ping p;
 	p.packet.setPathHashSizeAndCount(1, 0);
-	CHECK(p.run() > 0 && p.text() == "Node: Pong @[Alice] -97(good)/-0.25(fair)");
+	CHECK(p.run() > 0 && p.text() == "Node: @[Alice] Pong -97(good)/-0.25(fair)");
 	for (unsigned width = 1; width <= 3; ++width) {
 		p.packet.setPathHashSizeAndCount(width, 2);
 		CHECK(p.run() > 0);
@@ -141,13 +141,13 @@ TEST(pingbot_addressee, "UNIT-PINGBOT-005", "Pingbot addresses bounded sender na
 	Ping p;
 	memset(p.data + 5, 0, sizeof(p.data) - 5);
 	memcpy(p.data + 5, "Bob: !ping", 10);
-	CHECK(p.run() > 0 && p.text().find("Pong @[Bob] -97(good)/-0.25(fair)") != std::string::npos);
+	CHECK(p.run() > 0 && p.text().find("@[Bob] Pong -97(good)/-0.25(fair)") != std::string::npos);
 	memset(p.data + 5, 'A', 100);
 	memcpy(p.data + 105, ": !ping", 7);
 	memset(p.data + 112, 0, sizeof(p.data) - 112);
 	p.packet.setPathHashSizeAndCount(1, 63);
 	CHECK(p.run(true, sizeof(p.data)) <= PINGBOT_PAYLOAD_SIZE - 1);
-	CHECK(p.text().find("Pong @[" + std::string(31, 'A') + "] -97(good)/-0.25(fair)") != std::string::npos);
+	CHECK(p.text().find("@[" + std::string(31, 'A') + "] Pong -97(good)/-0.25(fair)") != std::string::npos);
 	CHECK(p.text().find(",...") != std::string::npos);
 	CHECK(p.reply[PINGBOT_PAYLOAD_SIZE] == 0xA5);
 	memset(p.data + 5, 0, sizeof(p.data) - 5);
@@ -162,7 +162,7 @@ TEST(spingbot_match, "UNIT-PINGBOT-006", "Same-path ping is independently enable
 	CHECK(p.run() == 0);
 	CHECK(pingbotReply(false,pingbotChannel(),p.packet,p.data,32,-97,"Node",1234,p.reply,true) == 0);
 	CHECK(pingbotReply(true,pingbotChannel(),p.packet,p.data,32,-97,"Node",1234,p.reply,true) > 0);
-	CHECK(p.text() == "Node: Pong @[Alice] -97(good)/-0.25(fair) ABCD,1234");
+	CHECK(p.text() == "Node: @[Alice] Pong -97(good)/-0.25(fair) ABCD,1234");
 	for (const char *text : {"Alice: !sping extra", "Alice: !spingbot", "Alice: say !sping", "Alice: !ping"}) {
 		memset(p.data + 5,0,sizeof(p.data) - 5); strcpy(reinterpret_cast<char *>(p.data + 5),text);
 		CHECK(pingbotReply(true,pingbotChannel(),p.packet,p.data,32,-97,"Node",1234,p.reply,true) == 0);
