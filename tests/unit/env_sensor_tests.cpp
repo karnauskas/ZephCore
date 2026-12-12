@@ -141,3 +141,45 @@ TEST(env_ina3221_pm, "UNIT-SENSOR-006",
 						  "ina3221:suspend" }));
 	CHECK(r.fields & ENV_F_CURRENT);
 }
+
+TEST(env_text_power, "UNIT-SENSOR-007",
+     "env_sensor_text: an INA3221 channel is named with its channel and reads V, mA and mW") {
+	ina3221_present = true;
+	start(false, 0);
+	char line[80];
+	CHECK(env_sensor_text(1, line, sizeof(line)) > 0);
+	CHECK(std::string(line) == "INA3221 ch2: 1.000V 1000.0mA 1000.0mW");
+	CHECK(env_sensor_text(3, line, sizeof(line)) > 0);
+	CHECK(std::string(line) == "INA219: 1.000V 1000.0mA 1000.0mW");
+}
+
+TEST(env_text_environment, "UNIT-SENSOR-008",
+     "env_sensor_text: an environment sensor reads temperature, humidity, pressure and altitude") {
+	start(true, 0);
+	char line[80];
+	CHECK(env_sensor_text(0, line, sizeof(line)) > 0);
+	CHECK(std::string(line).rfind("BME280/BMP280: 1.0C 1.0% 10.0hPa ", 0) == 0);
+	CHECK(std::string(line).back() == 'm');
+}
+
+TEST(env_text_read_error, "UNIT-SENSOR-009",
+     "env_sensor_text: a sensor that fails to read says so; a bad index is refused") {
+	start(false, -EIO);
+	char line[80];
+	CHECK(env_sensor_text(0, line, sizeof(line)) > 0);
+	CHECK(std::string(line) == "INA219: read error");
+	CHECK(env_sensor_text(1, line, sizeof(line)) < 0);
+	CHECK(env_sensor_text(-1, line, sizeof(line)) < 0);
+}
+
+TEST(env_text_truncated, "UNIT-SENSOR-010",
+     "env_sensor_text: a short buffer is filled and terminated, never overrun") {
+	ina3221_present = true;
+	start(false, 0);
+	char line[16];
+	std::memset(line, 'x', sizeof(line));
+	int n = env_sensor_text(0, line, 12);
+	CHECK(n == 11);
+	CHECK(std::string(line) == "INA3221 ch1");
+	CHECK(line[12] == 'x');
+}

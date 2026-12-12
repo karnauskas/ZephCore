@@ -9,6 +9,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* A gps command: "gps", "gps ...", "get|set gps" or "get|set gps ...". */
+bool gps_cli_is_command(const char *command);
+
 /* One unit, rounded down: "45s", "12m", "3h". */
 void gps_cli_duration(char *out, size_t cap, uint32_t seconds);
 

@@ -1353,8 +1353,8 @@ hardware sessions and restore after reboot have not been tested.
 System: `ver`, `board`, `reboot`, `start dfu`, `start ota`, `erase`
 Config: `set name/freq/radio/tx/flood.max/password/...`, corresponding getters
 System (power): `poweroff`/`shutdown`, `get pwrmgt.support/source/bootreason/bootmv`
-GPS: `gps`, `gps on/off/sync/setloc/advert`, `gps fix/once/period/fix_stats/diag` (upstream's 1.18 GPS CLI, helpers/gps_cli_text.cpp), `gps guard [on|off|accept]`, `gps fence`, `gps ref` (`CONFIG_ZEPHCORE_GPS_GUARD` builds), `get gps`, `set gps duty <sec>`, `get|set advert.loc`
-Sensors: `sensor get/set/list` (upstream's `SensorManager` settings: `gps`)
+GPS (only on builds with a GNSS module in devicetree, `CONFIG_ZEPHCORE_HAS_GPS`; otherwise each answers `Error, gps provider not found` and is left out of `help`): `gps`, `gps on/off/sync/setloc/advert`, `gps fix/once/period/fix_stats/diag` (upstream's 1.18 GPS CLI, helpers/gps_cli_text.cpp), `gps guard [on|off|accept]`, `gps fence`, `gps ref` (`CONFIG_ZEPHCORE_GPS_GUARD` builds), `get gps`, `set gps duty <sec>`, `get|set advert.loc`
+Sensors: `sensor get/set/list` (upstream's `SensorManager` settings: `gps`); `get sensors [<start>]` reads every sensor found at boot through `env_sensor_text()` (`adapters/sensors/ZephyrEnvSensors.cpp`), one line each in probe order, which is telemetry channel order from 2 up, at driver precision rather than LPP's, paged like `sensor list`
 Companion extras: `get|set autoshutdown`, `get|set v.contact`, `get|set v.batteryalert`, `help`
 Stats: `stats-core/stats-radio/stats-packets`, `clear stats`, `antenna [<0..7>|probe|reset]`, `get|set antenna.stats`
 Time: `clock`, `clock sync`, `time <epoch>`, `set meshtimesync on/off`

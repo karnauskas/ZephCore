@@ -6,6 +6,15 @@
 #include "gps_cli_text.h"
 
 #include <stdio.h>
+#include <string.h>
+
+bool gps_cli_is_command(const char *command)
+{
+	if (strncmp(command, "get ", 4) == 0 || strncmp(command, "set ", 4) == 0) {
+		command += 4;
+	}
+	return strncmp(command, "gps", 3) == 0 && (command[3] == '\0' || command[3] == ' ');
+}
 
 void gps_cli_duration(char *out, size_t cap, uint32_t seconds)
 {

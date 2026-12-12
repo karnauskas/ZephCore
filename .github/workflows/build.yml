@@ -92,6 +92,7 @@ jobs:
         west build -b rak4631 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/kiss_modem.conf" 2>&1 | tee -a compile-only.log
         west build -b rak4631 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/forwarder.conf;boards/nrf52840/rak4631/rak13300.conf" 2>&1 | tee -a compile-only.log
         west build -b rak4631/nrf52840 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/packet_filter.conf" 2>&1 | tee -a compile-only.log
+        west build -b promicro_sx1262 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/room_server.conf;boards/nrf52840/promicro_sx1262/ina3221.conf;boards/nrf52840/promicro_sx1262/no_gps.conf" 2>&1 | tee -a compile-only.log
         python3 zephcore/scripts/check_build_log.py compile-only.log
 
     - name: ccache stats

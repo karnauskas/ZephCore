@@ -14,6 +14,8 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/pm/device.h>
 #include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
 
 LOG_MODULE_REGISTER(zephcore_sensors, CONFIG_ZEPHCORE_SENSORS_LOG_LEVEL);
@@ -48,6 +50,7 @@ struct sensor_entry {
 	const struct device *dev;
 	uint8_t kind;
 	uint8_t sub;         /* INA3221 channel, 1-3 */
+	const char *part;
 };
 
 /* Worst case: every part present, INA3221 as three. */
@@ -76,7 +79,7 @@ static void add(const struct device *dev, enum sensor_kind kind, uint8_t sub, co
 	if (s_count >= MAX_SENSORS) {
 		return;
 	}
-	s_sensors[s_count++] = (struct sensor_entry){ dev, (uint8_t)kind, sub };
+	s_sensors[s_count++] = (struct sensor_entry){ dev, (uint8_t)kind, sub, part };
 	LOG_INF("Found sensor: %s (%s)", dev->name, part);
 }
 
@@ -307,6 +310,79 @@ int env_sensor_read(int index, struct env_sensor_reading *r)
 	return rc;
 #else
 	ARG_UNUSED(index);
+	return -ENOTSUP;
+#endif
+}
+
+#if HAS_ENV_SENSORS
+static void put_text(char *out, size_t cap, size_t *pos, const char *fmt, ...)
+{
+	va_list ap;
+
+	if (*pos >= cap) {
+		return;
+	}
+	va_start(ap, fmt);
+	int n = vsnprintf(out + *pos, cap - *pos, fmt, ap);
+	va_end(ap);
+	if (n > 0) {
+		*pos = (*pos + (size_t)n < cap) ? *pos + (size_t)n : cap - 1;
+	}
+}
+#endif
+
+int env_sensor_text(int index, char *out, size_t cap)
+{
+#if HAS_ENV_SENSORS
+	if (index < 0 || index >= s_count || cap == 0) {
+		return -EINVAL;
+	}
+	const struct sensor_entry *e = &s_sensors[index];
+	struct env_sensor_reading r;
+	size_t pos = 0;
+
+	out[0] = '\0';
+	if (e->sub != 0) {
+		put_text(out, cap, &pos, "%s ch%u:", e->part, e->sub);
+	} else {
+		put_text(out, cap, &pos, "%s:", e->part);
+	}
+	if (env_sensor_read(index, &r) != 0) {
+		put_text(out, cap, &pos, " read error");
+		return (int)pos;
+	}
+	if (r.fields & ENV_F_TEMPERATURE) {
+		put_text(out, cap, &pos, " %.1fC", (double)r.temperature_c);
+	}
+	if (r.fields & ENV_F_HUMIDITY) {
+		put_text(out, cap, &pos, " %.1f%%", (double)r.humidity_pct);
+	}
+	if (r.fields & ENV_F_PRESSURE) {
+		put_text(out, cap, &pos, " %.1fhPa", (double)r.pressure_hpa);
+	}
+	if (r.fields & ENV_F_ALTITUDE) {
+		put_text(out, cap, &pos, " %.0fm", (double)r.altitude_m);
+	}
+	if (r.fields & ENV_F_LUMINOSITY) {
+		put_text(out, cap, &pos, " light %.0f", (double)r.luminosity);
+	}
+	if (r.fields & ENV_F_VOLTAGE) {
+		put_text(out, cap, &pos, " %.3fV", (double)r.voltage_v);
+	}
+	if (r.fields & ENV_F_CURRENT) {
+		put_text(out, cap, &pos, " %.1fmA", (double)(r.current_a * 1000.0f));
+	}
+	if (r.fields & ENV_F_POWER) {
+		put_text(out, cap, &pos, " %.1fmW", (double)(r.power_w * 1000.0f));
+	}
+	if (r.fields == 0) {
+		put_text(out, cap, &pos, " no data");
+	}
+	return (int)pos;
+#else
+	ARG_UNUSED(index);
+	ARG_UNUSED(out);
+	ARG_UNUSED(cap);
 	return -ENOTSUP;
 #endif
 }

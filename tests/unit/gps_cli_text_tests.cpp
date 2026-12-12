@@ -132,3 +132,21 @@ TEST(gpscli_cap, "UNIT-GPSCLI-006", "Replies stay inside a small buffer, termina
     gps_cli_status(b, sizeof(b), &v);
     CHECK(std::string(b).size() == sizeof(b) - 1);
 }
+
+TEST(gpscli_is_command, "UNIT-GPSCLI-008", "gps_cli_is_command: gps and get|set gps commands, nothing that only starts with the letters") {
+    CHECK(gps_cli_is_command("gps"));
+    CHECK(gps_cli_is_command("gps on"));
+    CHECK(gps_cli_is_command("gps advert share"));
+    CHECK(gps_cli_is_command("get gps"));
+    CHECK(gps_cli_is_command("get gps duty"));
+    CHECK(gps_cli_is_command("set gps 1"));
+    CHECK(gps_cli_is_command("set gps standby 1"));
+    CHECK(!gps_cli_is_command("gpsx"));
+    CHECK(!gps_cli_is_command("get gpsx"));
+    CHECK(!gps_cli_is_command("get advert.loc"));
+    CHECK(!gps_cli_is_command("set advert.loc share"));
+    CHECK(!gps_cli_is_command("sensor set gps 1"));
+    CHECK(!gps_cli_is_command("privacy gps fuzz 100"));
+    CHECK(!gps_cli_is_command("get"));
+    CHECK(!gps_cli_is_command(""));
+}

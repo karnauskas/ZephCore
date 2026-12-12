@@ -1152,6 +1152,13 @@ config ZEPHCORE_RTC_AUTODISCOVER
 
 menu "GPS Configuration"
 
+config ZEPHCORE_HAS_GPS
+	def_bool DT_HAS_GNSS_NMEA_GENERIC_ENABLED || DT_HAS_QUECTEL_LC76G_ENABLED || DT_HAS_LUATOS_AIR530Z_ENABLED
+	help
+	  The devicetree has an enabled GNSS module of a compatible the GPS
+	  manager drives. Without one, the gps CLI commands answer "Error, gps
+	  provider not found" and are left out of help.
+
 config ZEPHCORE_GPS_POLL_INTERVAL_SEC
 	int "GPS poll interval in seconds"
 	default 300

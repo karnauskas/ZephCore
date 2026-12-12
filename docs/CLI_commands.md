@@ -267,6 +267,8 @@ proposed in [Digital Immune System](DIGITAL_IMMUNE_SYSTEM.md).
 
 ## GPS
 
+On a build whose devicetree has no GNSS module (`CONFIG_ZEPHCORE_HAS_GPS` off, e.g. a board without one, or the ProMicro's `no_gps.conf`), every `gps ...` and `get|set gps ...` command answers `Error, gps provider not found` and none is listed by `help`. `get|set advert.loc` stays: advertising the configured location needs no GPS.
+
 | Command | Description |
 |---------|-------------|
 | `gps` | GPS status, upstream's form (1.18 GPS rework, `6c9600e1`): `> on, <activity>, <last fix>, <mode>` or `> off, <mode>`. Activity: `active` (acquiring), `waiting` (asleep between duty-cycle fixes), `inactive`. Last fix: `N sats <age> ago` or `no fix` (age in `s`, `m` or `h`, rounded down). Mode: `continuous` or `periodic (Ns)` (`gps period`). `Error, gps provider not found` when there is no GPS, which also covers a boot probe that heard no NMEA within 10 s of the first power-on (no module fitted), until the next boot. Upstream's `off(hw)` (a hardware GPS switch) does not occur here |
@@ -338,6 +340,24 @@ Caveats: the `sys=` tally needs `CONFIG_ZEPHCORE_GPS_SAT_DIAG` (default on for r
 | `sensor set <key> <value>` | Set a custom sensor setting value |
 
 As upstream, the one setting is `gps` (`0`/`1`), listed only on a board with a GPS; `sensor set gps_interval <sec>` also works and sets the duty interval. Neither is saved — `gps on|off` and `set gps duty` are.
+
+### Sensor readings
+
+| Command | Description |
+|---------|-------------|
+| `get sensors [<start>]` | Read every environment sensor and power-monitor channel found at boot, one line each: `<index> <part>[ ch<n>]: <values>`. Values are what the part gives, from `<t>C`, `<h>%`, `<p>hPa`, `<alt>m`, `light <n>`, `<v>V`, `<i>mA` (negative = reverse flow) and `<p>mW`; a part that fails to read shows `read error`. The first line is `> <n> sensors`; `> none` when nothing was found. When the reply is full it ends with `... next:<idx>` (pass that index to continue). Local CLI on every role; remote admin CLI on repeaters and room servers (a companion keeps it local, as `sensor list`) |
+
+Example with an INA3221:
+
+```
+get sensors
+> 3 sensors
+0 INA3221 ch1: 4.112V 83.0mA 341.3mW
+1 INA3221 ch2: 0.000V 0.0mA 0.0mW
+2 INA3221 ch3: 0.000V 0.0mA 0.0mW
+```
+
+Sensor `<index>` is the order they were found at boot, which is also their telemetry order: index 0 is telemetry channel 2, and so on (a T1000-E's built-in sensors report on channel 1). The readings are the same as telemetry's, but at the driver's precision; telemetry rounds power to whole watts and current to whole milliamps. When the power budget's sensor cache is active, a reading taken within its window is reused, as for telemetry.
 
 ---
 

@@ -35,6 +35,15 @@ TEST(cli_help_roles, "UNIT-CLIHELP-001", "Help selects role commands features an
 		CHECK(contains(c, "radio.rxps"));
 		CHECK(!contains(c, "NTP")); // Build setting, not a CLI command.
 	}
+	for (auto c : {companion, repeater, room}) {
+		CHECK(!contains(c, "gps - GPS status"));
+		CHECK(!contains(c, "get|set gps duty"));
+		CHECK(!contains(c, "gps advert"));
+		c.features = Gps;
+		CHECK(contains(c, "gps - GPS status"));
+		CHECK(contains(c, "get|set gps duty"));
+		CHECK(contains(c, "gps advert"));
+	}
 	CHECK(contains(companion, "v.contact"));
 	CHECK(!contains(companion, "setperm"));
 	CHECK(!contains(companion, "region def"));

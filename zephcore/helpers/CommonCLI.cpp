@@ -25,6 +25,7 @@ extern "C" void power_diag_line(int n, char *out, size_t cap);  /* TEMPORARY: he
 #include <helpers/AdvertDataHelpers.h>
 #include <adapters/board/ZephyrBoard.h>
 #include <adapters/gps/ZephyrGPSManager.h>
+#include <adapters/sensors/ZephyrEnvSensors.h>
 #include <helpers/gps_cli_text.h>
 #ifdef ZEPHCORE_COMPANION
 #include <adapters/ble/ZephyrBLE.h>  /* ZEPHCORE_BLE_NAME_PREFIX */
@@ -354,6 +355,10 @@ void CommonCLI::scheduleReboot(uint8_t type)
  * <value>`). */
 void CommonCLI::handleCommand(uint32_t sender_timestamp, const char* command, char* reply) {
 	if (CliHelp::command(command, CliHelp::context(sender_timestamp == 0), reply, replyCap(sender_timestamp))) return;
+	if (!IS_ENABLED(CONFIG_ZEPHCORE_HAS_GPS) && gps_cli_is_command(command)) {
+		strcpy(reply, "Error, gps provider not found");
+		return;
+	}
 	if (!strcmp(command, "get radio.rxps")) {
 		_callbacks->formatRxPowerSaving(reply, replyCap(sender_timestamp));
 		return;
@@ -1389,6 +1394,39 @@ void CommonCLI::handleGetCmd(uint32_t sender_timestamp, const char* command, cha
 #else
 		strcpy(reply, "ERROR: Power management not supported");
 #endif
+	} else if (strcmp(config, "sensors") == 0 || memcmp(config, "sensors ", 8) == 0) {
+		/* One line per detected sensor, paged as "sensor list". */
+		const int count = env_sensor_count();
+		const int start = (config[7] == ' ') ? (int)_atoi(&config[8]) : 0;
+		if (count == 0) {
+			strcpy(reply, "> none");
+		} else if (start < 0 || start >= count) {
+			snprintf(reply, replyCap(sender_timestamp), "Error: sensors are 0-%d", count - 1);
+		} else {
+			const int reply_max = (int)replyCap(sender_timestamp);
+			const int next_reserve = 16;  // room for "\n... next:NN"
+			int len = snprintf(reply, reply_max, "> %d sensors", count);
+			int i;
+			for (i = start; i < count; i++) {
+				char line[80];
+				if (env_sensor_text(i, line, sizeof(line)) < 0) {
+					continue;
+				}
+				int need = snprintf(NULL, 0, "\n%d %s", i, line);
+				if (len + need >= reply_max - next_reserve && i > start) {
+					break;  // continue on the next page
+				}
+				len += snprintf(reply + len, reply_max - len, "\n%d %s", i, line);
+				if (len >= reply_max) {
+					len = reply_max - 1;
+					i++;
+					break;
+				}
+			}
+			if (i < count) {
+				snprintf(reply + len, reply_max - len, "\n... next:%d", i);
+			}
+		}
 	} else if (memcmp(config, "bootloader.ver", 14) == 0) {
 		char ver[32];
 		if (_board->getBootloaderVersion(ver, sizeof(ver))) {

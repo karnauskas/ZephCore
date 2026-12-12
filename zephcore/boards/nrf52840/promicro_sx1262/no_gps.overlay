@@ -1,0 +1,10 @@
+/*
+ * ProMicro SX1262 without the GPS: the GNSS node and its UART are removed;
+ * gps_en (P0.24) is kept so the module's supply stays driven off.
+ */
+
+/delete-node/ &gnss;
+
+&uart0 {
+	status = "disabled";
+};

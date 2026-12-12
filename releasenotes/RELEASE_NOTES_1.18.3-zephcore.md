@@ -142,6 +142,9 @@ until you add them. A repeater reflashed as a forwarder keeps its identity, logi
 - **GPS anti-spoofing guard** as a build option (`CONFIG_ZEPHCORE_GPS_GUARD`, off in release builds): rejects
   implausible fixes, fences repeaters to `gps fence` metres of their location, and only lets trusted fixes set the
   clock. Commands: `gps guard`, `gps fence`, `gps ref`.
+- **ProMicro with an INA3221:** build with `boards/nrf52840/promicro_sx1262/ina3221.conf` to read an INA3221
+  triple-channel power monitor (at 0x40, in place of the INA219) in telemetry and with `get sensors`. Add
+  `no_gps.conf` from the same folder to build without the GPS: its UART is off and its supply stays switched off.
 
 ## Command changes
 
@@ -160,4 +163,6 @@ Details in [CLI_commands.md](../docs/CLI_commands.md).
 | `get txdelay` | Shows the neighbour estimate and number of steps |
 | `time <epoch>`, `clock sync` | Accept an earlier time and slew the clock back to it (`OK - clock slewing back <n> s`); only a time before the firmware's build day is refused |
 | `get/set backoff.multiplier` | Removed; a saved value is ignored |
+| `gps ...`, `get/set gps ...` | On a build without a GPS (none in the board's devicetree): each answers `Error, gps provider not found` and is not listed by `help`. `get/set advert.loc` stays |
+| `get sensors [<start>]` | New: reads every sensor found at boot (temperature, humidity, pressure, INA power monitors per channel) from the command line; remote admin on repeaters and room servers |
 | Remote CLI on a companion | Can run the `gps` commands, `get/set adc.multiplier`, `get/set ble.name` and `get/set buzzer`, as in MeshCore |

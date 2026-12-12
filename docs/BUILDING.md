@@ -72,6 +72,13 @@ west build -b xiao_esp32s3/esp32s3/procpu zephcore --pristine --sysbuild -- -DEX
 # Room server
 west build -b rak4631 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/room_server.conf"
 
+# Room server on a ProMicro with an INA3221 power monitor instead of the default INA219 (ina3221.overlay is
+# auto-paired with the conf; read it with `get sensors`)
+west build -b promicro_sx1262 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/room_server.conf;boards/nrf52840/promicro_sx1262/ina3221.conf"
+
+# ...and without the GPS (no_gps.conf: no GNSS node, uart0 off, the GPS supply held off)
+west build -b promicro_sx1262 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/room_server.conf;boards/nrf52840/promicro_sx1262/ina3221.conf;boards/nrf52840/promicro_sx1262/no_gps.conf"
+
 # Observer
 west build -b xiao_esp32c3 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/observer.conf"
 

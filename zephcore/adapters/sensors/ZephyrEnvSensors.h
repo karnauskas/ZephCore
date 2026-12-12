@@ -16,6 +16,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -65,6 +66,10 @@ bool env_sensor_is_board_local(int index);
 
 /* Read one entry. 0 on success (r->fields says what it had). */
 int env_sensor_read(int index, struct env_sensor_reading *r);
+
+/* Read one entry as one line of text, "<part>[ chN]: <values>" (or ": read
+ * error"), truncated to cap. Length written, or <0 for a bad index. */
+int env_sensor_text(int index, char *out, size_t cap);
 
 /* ========== Merged view (UI) ========== */
 

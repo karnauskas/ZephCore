@@ -1,0 +1,15 @@
+/*
+ * ProMicro SX1262 + INA3221 at 0x40 on i2c0. Shunts in milliohms; all three
+ * channels enabled, each reported as its own sensor.
+ */
+
+/delete-node/ &ina219;
+
+&i2c0 {
+	ina3221: ina3221@40 {
+		compatible = "ti,ina3221";
+		reg = <0x40>;
+		shunt-resistors = <100 100 100>;
+		enable-channel = <1 1 1>;
+	};
+};
